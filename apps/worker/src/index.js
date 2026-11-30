@@ -15,7 +15,7 @@ import { sugerir, entender } from "./ia.js";
 import { EspelhoHub as HubBase } from "./hub.js";
 import { registrarCliente, autorizar, trocarToken, acessoValido, metadadosRecurso, metadadosServidor } from "./oauth.js";
 import { rodarSaude, lerSaude, HORA_SAUDE_UTC } from "./saude.js";
-import { tratarMcp, aplicarVinculadas, alertasAnotacoes } from "./mcp.js";
+import { tratarMcp, aplicarVinculadas, alertasAnotacoes, limparChamadas } from "./mcp.js";
 import { decidirIa, aplicarPendentesIa, aprenderIa, estadoMb, listarAplicadas, desfazerIa, importarMemoria, relatorioIa, naoAvisadasIa, stmtAvisadasIa } from "./iaAuto.js";
 import { aplicar as aplicarMigracao, desfazer as desfazerMigracao, previa as previaMigracao } from "./migracaoEmprestimos.js";
 import { avisar, configDe, editadaNoApp, enviarEspelho, ajuste, deTx, espelhoLigado, espelhoPronto, hubDo, puxarEspelho, registrosDoEspelho, semear } from "./espelho.js";
@@ -113,8 +113,9 @@ export default {
     ctx.waitUntil(sincronizar(env, "cron", ctx).finally(async () => {
       if (resumo) await alertaSemanal(env);
       // O backup nunca derruba a sincronização: em falha, só registra o erro (sem segredos).
+      if (t.getUTCHours() === 7) await limparChamadas(env.DB, t).catch((e) => console.error("Faxina do registro MCP falhou", e?.message || e)); // mesmo tick do backup (04h07 BRT)
       if (backup) await salvarBackup(env, t).then((k) => console.log("Backup salvo", k), (e) => console.error("Backup falhou", e?.message || e));
-      if (saude) await rodarSaude(env, { enviarPendentes: () => enviarPendentes(env) }).catch((e) => console.error("Check de saúde falhou", e?.stack || e));
+      if (saude) await rodarSaude(env, { enviarPendentes: () => enviarPendentes(env, false, t) }).catch((e) => console.error("Check de saúde falhou", e?.stack || e));
     }));
   },
 };
@@ -186,11 +187,11 @@ async function senhaErrada(request, env, senha) {
 
 // ---------- Conector MCP (claude.ai) ----------
 
-const ROTAS_MCP = new Set(["/mcp", "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-authorization-server", "/oauth/register", "/oauth/authorize", "/oauth/token"]);
+const ROTAS_MCP = new Set(["/mcp", "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource/mcp/revisao", "/mcp/revisao", "/.well-known/oauth-authorization-server", "/oauth/register", "/oauth/authorize", "/oauth/token"]);
 
 async function rotaMcp(request, env, url, caminho, ctx) {
   const rota = `${request.method} ${caminho}`;
-  if (caminho.startsWith("/.well-known/oauth-protected-resource")) return json(metadadosRecurso(url.origin));
+  if (caminho.startsWith("/.well-known/oauth-protected-resource")) return json(metadadosRecurso(url.origin, caminho));
   if (rota === "GET /.well-known/oauth-authorization-server") return json(metadadosServidor(url.origin));
   if (rota === "POST /oauth/register") {
     // Registro é público: o limite por IP (chave própria, não gasta as tentativas de senha) evita encher mcp_clientes.
@@ -200,15 +201,24 @@ async function rotaMcp(request, env, url, caminho, ctx) {
   }
   if (caminho === "/oauth/authorize") return autorizar(request, env.DB, url, (senha) => senhaErrada(request, env, senha));
   if (rota === "POST /oauth/token") return trocarToken(request, env.DB);
-  if (caminho !== "/mcp") return json({ erro: "Método não permitido" }, 405);
-  if (!(await acessoValido(request, env.DB))) {
-    return json({ erro: "Token necessário" }, 401, { "www-authenticate": `Bearer resource_metadata="${url.origin}/.well-known/oauth-protected-resource"` });
+  if (caminho !== "/mcp" && caminho !== "/mcp/revisao") return json({ erro: "Método não permitido" }, 405);
+  const revisao = caminho === "/mcp/revisao";
+  const acesso = await acessoValido(request, env.DB);
+  if (!acesso) {
+    return json({ erro: "Token necessário" }, 401, { "www-authenticate": `Bearer resource_metadata="${url.origin}/.well-known/oauth-protected-resource${revisao ? "/mcp/revisao" : ""}"` });
   }
+  // Limite por cliente (binding opcional, como o LIMITE_LOGIN): a rotina das 21h faz poucas dezenas de chamadas, 120 por minuto sobra.
+  const limitar = env.LIMITE_MCP ? async () => (await env.LIMITE_MCP.limit({ key: "mcp:" + acesso.cliente })).success : null;
+  if (limitar && !(await limitar())) {
+    return json({ erro: "Muitas chamadas ao conector. Espere 1 minuto." }, 429, { "retry-after": "60" });
+  }
+  if (acesso.perfil === "revisao" && !revisao) return json({ erro: "Este token é do conector de revisão: use /mcp/revisao ou adicione o conector completo." }, 403);
   return tratarMcp(request, env, ctx, {
     baseCiclo: () => baseCiclo(env),
     atualizar: async () => (await atualizarAgora(env, "app", ctx)).json(), // mesmo limite de 5 min do botão do app
     enviarPendentes: () => enviarPendentes(env), // resumo da revisão diária (respeita o silêncio)
-  });
+    limitar, // cada tools/call a mais num lote JSON-RPC
+  }, revisao ? "revisao" : "completo", acesso.cliente);
 }
 
 // Comparação em tempo constante (compara os hashes, que têm o mesmo tamanho).
@@ -423,8 +433,9 @@ async function inscreverPush(request, env, url) {
 const validadeAlerta = () => new Date(Date.now() - VALIDADE_ALERTA_MS).toISOString();
 
 // Um push (sem conteúdo) por inscrição quando há alerta não enviado. Respeita o silêncio das 22h às 7h.
-async function enviarPendentes(env, ignorarSilencio = false) {
-  if (!env.VAPID_PRIVADA || (!ignorarSilencio && emSilencio(new Date()))) return 0;
+// `agora`: no cron é o horário agendado do tick (não o relógio real), o que também deixa os testes independentes da hora em que rodam.
+async function enviarPendentes(env, ignorarSilencio = false, agora = new Date()) {
+  if (!env.VAPID_PRIVADA || (!ignorarSilencio && emSilencio(agora))) return 0;
   const pend = await env.DB.prepare("SELECT COUNT(*) n FROM notificacoes WHERE enviada_em IS NULL AND criada > ?1").bind(validadeAlerta()).first();
   if (!pend.n) return 0;
   const { results } = await env.DB.prepare("SELECT endpoint FROM push_inscricoes").all();

@@ -12,9 +12,9 @@ import { candidatas } from "./anotacoes.js";
 import { somarDias } from "./ciclo.js";
 
 const APARELHO = "claude";
-const VERSOES = ["2025-06-18", "2025-03-26", "2024-11-05"];
+const VERSOES = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const MAX_LINHAS_SQL = 200;
-const TABELAS_SECRETAS = /\b(app_tokens|mcp_oauth|mcp_clientes|push_inscricoes)\b/i;
+export const TABELAS_SQL = ["transactions", "accounts", "espelho", "anotacoes", "snapshots", "sync_log", "notificacoes", "ia_aplicacoes", "ia_memoria", "saude_ia", "transacoes_removidas", "registros", "pluggy_items", "config"];
 const SQL_PROIBIDO = /\b(insert|update|delete|drop|alter|create|attach|detach|pragma|vacuum|reindex|analyze|replace\s+into)\b/i;
 
 const dataDe = (s) => (s == null ? null : DIA.format(new Date(Number(s) * 1000)));
@@ -23,6 +23,12 @@ const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const chave = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 const reais = (v) => Math.round(Number(v) * 100) / 100;
 const limite = (v, padrao, max) => Math.min(Math.max(Number(v) || padrao, 1), max);
+const deslocamento = (v) => (v == null ? 0 : Number.isInteger(v) && v >= 0 ? v : falhar("offset deve ser um inteiro >= 0"));
+// Campos de paginação: `cortado` diz se há mais; `proximo_offset` é o offset da próxima chamada (null quando acabou).
+const pagina = (offset, n, total) => {
+  const prox = offset + n;
+  return { total, cortado: prox < total, proximo_offset: prox < total ? prox : null };
+};
 
 class ErroFerramenta extends ErroGravacao {}
 const gravar = (c, linhas) => gravarEspelho(c, linhas, APARELHO);
@@ -125,9 +131,12 @@ export async function alertasAnotacoes(db) {
 
 const s = (type, description, extra = {}) => ({ type, description, ...extra });
 const obj = (properties, required = []) => ({ type: "object", properties, required, additionalProperties: false });
-const LEITURA = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
-const ESCRITA = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
-const APAGA = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
+// Os 4 hints sempre explícitos (o cliente não deve assumir o padrão da spec, que é destrutivo e não idempotente).
+const dicas = (readOnlyHint, destructiveHint, idempotentHint, openWorldHint = false) => ({ readOnlyHint, destructiveHint, idempotentHint, openWorldHint });
+const LEITURA = dicas(true, false, true);
+const CRIA = dicas(false, false, false); // cada chamada cria algo novo
+const EDITA = dicas(false, true, true); // sobrescreve campos; repetir com os mesmos valores dá o mesmo estado
+const APAGA = dicas(false, true, true);
 
 const FERRAMENTAS = [
   {
@@ -145,13 +154,14 @@ const FERRAMENTAS = [
       conta: s("string", "Cartão ou conta usada, se o Renan disse (só ajuda a escolher a candidata)"),
       receita: s("boolean", "true se for dinheiro recebido (padrão false = gasto)"),
     }, ["valor", "descricao"]),
-    annotations: ESCRITA,
+    annotations: CRIA,
   },
   {
     name: "listar_anotacoes",
     title: "Listar anotações",
     description: "Lista anotações. As pendentes vêm com as transações do banco compatíveis (valor e data). Mostre as candidatas ao Renan e confirme antes de chamar confirmar_anotacao. 'automatica' = o app ligou sozinho (1 transação compatível) e aplica/aplicou; o Renan pode desfazer em Feito pela IA.",
     inputSchema: obj({ status: s("string", "pendente (padrão), vinculada, automatica, aplicada, descartada ou todas", { enum: ["pendente", "vinculada", "automatica", "aplicada", "descartada", "todas"] }), limite: s("integer", "Máximo (padrão 30)") }),
+    // Leitura para o cliente: só termina vínculos que o Renan já confirmou (aplicarVinculadas), sem decisão nova.
     annotations: LEITURA,
   },
   {
@@ -159,7 +169,7 @@ const FERRAMENTAS = [
     title: "Confirmar anotação",
     description: "Liga a anotação a uma transação do banco (transacao_id de listar_anotacoes) e grava título, categoria e nota nela. Se o app ainda não importou a transação, fica 'vinculada' e é aplicada sozinha quando chegar. Só chame depois de o Renan confirmar.",
     inputSchema: obj({ anotacao_id: s("string", "Id da anotação"), transacao_id: s("string", "Id da transação do banco") }, ["anotacao_id", "transacao_id"]),
-    annotations: ESCRITA,
+    annotations: EDITA,
   },
   {
     name: "editar_anotacao",
@@ -170,7 +180,7 @@ const FERRAMENTAS = [
       titulo: s("string", "Título"), categoria: s("string", "Categoria ('' remove)"), subcategoria: s("string", "Subcategoria"), nota: s("string", "Nota"),
       conta: s("string", "Conta"), receita: s("boolean", "Recebimento"), desvincular: s("boolean", "Volta para pendente"), descartar: s("boolean", "Descarta a anotação"),
     }, ["id"]),
-    annotations: ESCRITA,
+    annotations: EDITA,
   },
   {
     name: "resumo",
@@ -196,12 +206,12 @@ const FERRAMENTAS = [
   {
     name: "buscar_transacoes",
     title: "Buscar transações",
-    description: "Transações do app (como aparecem nele), mais recentes primeiro. Valor negativo = saída. pk 'mb:<id>' = veio do banco.",
+    description: "Transações do app (como aparecem nele), mais recentes primeiro. Valor negativo = saída. pk 'mb:<id>' = veio do banco. Devolve total, cortado e proximo_offset: se cortado, chame de novo com offset = proximo_offset.",
     inputSchema: obj({
       de: s("string", "AAAA-MM-DD inicial (padrão: 30 dias atrás)"), ate: s("string", "AAAA-MM-DD final (padrão: hoje)"),
       texto: s("string", "Busca no título, nota e texto do banco"), categoria: s("string", "Nome da categoria ou subcategoria"),
       carteira: s("string", "Nome da carteira"), valor_min: s("number", "Valor absoluto mínimo"), valor_max: s("number", "Valor absoluto máximo"),
-      limite: s("integer", "Máximo (padrão 50, até 300)"),
+      limite: s("integer", "Máximo (padrão 50, até 300)"), offset: s("integer", "Quantas transações pular (padrão 0); use o proximo_offset da resposta anterior", { minimum: 0 }),
     }),
     annotations: LEITURA,
   },
@@ -213,7 +223,7 @@ const FERRAMENTAS = [
       pk: s("string", "pk da transação"), titulo: s("string", "Título"), categoria: s("string", "Categoria"), subcategoria: s("string", "Subcategoria ('' remove)"),
       nota: s("string", "Nota"), valor: s("number", "Valor com sinal (negativo = gasto)"), data: s("string", "AAAA-MM-DD"), carteira: s("string", "Carteira"), pago: s("boolean", "Pago"),
     }, ["pk"]),
-    annotations: ESCRITA,
+    annotations: EDITA,
   },
   {
     name: "criar_transacao",
@@ -223,7 +233,7 @@ const FERRAMENTAS = [
       titulo: s("string", "Título"), valor: s("number", "Valor positivo"), receita: s("boolean", "true = entrada (padrão gasto)"), data: s("string", "AAAA-MM-DD (padrão hoje)"),
       categoria: s("string", "Categoria"), subcategoria: s("string", "Subcategoria"), carteira: s("string", "Carteira"), nota: s("string", "Nota"), pago: s("boolean", "Pago (padrão true)"),
     }, ["titulo", "valor", "categoria", "carteira"]),
-    annotations: ESCRITA,
+    annotations: CRIA,
   },
   {
     name: "apagar_transacao",
@@ -235,8 +245,8 @@ const FERRAMENTAS = [
   {
     name: "ler_linhas",
     title: "Ler tabela do app",
-    description: `Linhas cruas do banco do app (JSON com os nomes de coluna do Drift). Tabelas: ${TABELAS_ESPELHO.join(", ")}. Use para orçamentos (budgets, category_budget_limits), metas (objectives), configurações (_config) e para ver o formato antes de escrever_linha.`,
-    inputSchema: obj({ tabela: s("string", "Tabela", { enum: [...TABELAS_ESPELHO] }), pk: s("string", "pk de uma linha"), texto: s("string", "Filtro por texto no JSON"), limite: s("integer", "Máximo (padrão 50, até 500)"), incluir_apagadas: s("boolean", "Inclui apagadas") }, ["tabela"]),
+    description: `Linhas cruas do banco do app (JSON com os nomes de coluna do Drift). Tabelas: ${TABELAS_ESPELHO.join(", ")}. Use para orçamentos (budgets, category_budget_limits), metas (objectives), configurações (_config) e para ver o formato antes de escrever_linha. Devolve total, cortado e proximo_offset: se cortado, chame de novo com offset = proximo_offset.`,
+    inputSchema: obj({ tabela: s("string", "Tabela", { enum: [...TABELAS_ESPELHO] }), pk: s("string", "pk de uma linha"), texto: s("string", "Filtro por texto no JSON"), limite: s("integer", "Máximo (padrão 50, até 500)"), offset: s("integer", "Quantas linhas pular (padrão 0); use o proximo_offset da resposta anterior", { minimum: 0 }), incluir_apagadas: s("boolean", "Inclui apagadas") }, ["tabela"]),
     annotations: LEITURA,
   },
   {
@@ -244,7 +254,7 @@ const FERRAMENTAS = [
     title: "Escrever linha do app",
     description: "Altera campos de uma linha de qualquer tabela do app (merge: só os campos enviados mudam) ou cria uma linha nova com nova=true (mande todas as colunas, copiando o formato de uma linha existente). Datas são epoch em segundos.",
     inputSchema: obj({ tabela: s("string", "Tabela", { enum: [...TABELAS_ESPELHO] }), pk: s("string", "pk"), campos: s("object", "Colunas e valores"), nova: s("boolean", "Cria a linha se não existir") }, ["tabela", "pk", "campos"]),
-    annotations: ESCRITA,
+    annotations: EDITA,
   },
   {
     name: "apagar_linha",
@@ -256,7 +266,7 @@ const FERRAMENTAS = [
   {
     name: "consultar_sql",
     title: "Consulta SQL (leitura)",
-    description: "SELECT no D1 (SQLite), só leitura, até 200 linhas. Tabelas úteis: transactions (do banco: id, account_id, date, description, amount, status, merchant, contraparte; em cartão gasto é positivo, em conta é negativo), accounts, espelho (tabela, pk, dados JSON, deleted_at: dados do app), anotacoes, snapshots, sync_log, notificacoes.",
+    description: `SELECT no D1 (SQLite), só leitura, até 200 linhas. Só aceita as tabelas ${TABELAS_SQL.join(", ")} (e CTEs do próprio comando); qualquer outra, inclusive sqlite_*, é recusada. Tabelas úteis: transactions (do banco: id, account_id, date, description, amount, status, merchant, contraparte; em cartão gasto é positivo, em conta é negativo), accounts, espelho (tabela, pk, dados JSON, deleted_at: dados do app), anotacoes, snapshots, sync_log, notificacoes.`,
     inputSchema: obj({ sql: s("string", "Comando SELECT ou WITH") }, ["sql"]),
     annotations: LEITURA,
   },
@@ -265,7 +275,7 @@ const FERRAMENTAS = [
     title: "Atualizar do banco",
     description: "Pede ao Pluggy os dados mais novos dos bancos e sincroniza (no máximo a cada 5 min).",
     inputSchema: obj({}),
-    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    annotations: dicas(false, false, true, true), // fala com o Pluggy (mundo aberto); o limite de 5 min torna repetir inofensivo
   },
   {
     name: "fila_revisao",
@@ -295,16 +305,65 @@ const FERRAMENTAS = [
         }, ["tipo", "tx_id", "motivo"]),
       },
     }, ["itens"]),
-    annotations: ESCRITA,
+    annotations: dicas(false, true, false), // muda dados existentes (com Desfazer); repetir aplica de novo
   },
   {
     name: "enviar_resumo",
     title: "Enviar resumo da revisão",
     description: `Push no celular do Renan (abre "Feito pela IA"). Uma vez por dia; das 22h às 7h sai às 7h. titulo até ${MAX_TITULO_RESUMO} e texto até ${MAX_TEXTO_RESUMO} caracteres.`,
     inputSchema: obj({ titulo: s("string", "Título"), texto: s("string", "O que foi feito e o que ficou para ele") }, ["titulo", "texto"]),
-    annotations: ESCRITA,
+    annotations: dicas(false, false, true), // 1 por dia: o segundo envio é recusado
   },
 ];
+
+// Lista branca do consultar_sql: toda fonte depois de FROM/JOIN (inclusive "a, b") tem de ser uma tabela permitida ou um CTE
+// definido no próprio comando. Pega subselect, JOIN, aspas/colchetes/crases e o prefixo main.; `sqlite_*` e funções de tabela
+// (pragma_*, json_each) caem por não estarem na lista. Quem manda é a lista, não uma lista de proibidos.
+const ID = '"(?:[^"]|"")*"|`(?:[^`]|``)*`|\\[[^\\]]*\\]|[A-Za-z_][\\w$]*|\\d[\\w$]*';
+const NOME = `(?:${ID})(?:\\s*\\.\\s*(?:${ID}))*`;
+const TOKENS = new RegExp(`--[^\\n]*|/\\*[\\s\\S]*?(?:\\*/|$)|'(?:[^']|'')*'?|${NOME}|[(),]|\\S`, "g");
+const CTE = new RegExp(`(?:\\bwith\\s+(?:recursive\\s+)?|,\\s*)(${NOME})\\s*(?:\\([^()]*\\))?\\s*as\\s*(?:not\\s+)?(?:materialized\\s*)?\\(`, "gi");
+const FIM_DE_FONTES = new Set(["SELECT", "WHERE", "GROUP", "ORDER", "HAVING", "LIMIT", "OFFSET", "UNION", "INTERSECT", "EXCEPT", "WINDOW"]);
+const semAspas = (id) => (/^["`\[]/.test(id) ? id.slice(1, -1).replace(/""/g, '"').replace(/``/g, "`") : id);
+// { nome, qualificado }: `main.x` vira x com qualificado=true (CTE nunca tem esquema, então main.x é sempre a tabela real).
+const nomeDaTabela = (token) => {
+  const partes = (token.match(new RegExp(ID, "g")) || [token]).map(semAspas);
+  if (partes.length === 2 && partes[0].toLowerCase() === "main") return { nome: partes[1].toLowerCase(), qualificado: true };
+  return { nome: (partes.length === 1 ? partes[0] : token).toLowerCase(), qualificado: partes.length > 1 };
+};
+
+// existentes: nomes (minúsculos) das tabelas e views do banco. Um CTE com o nome de uma tabela real fora da lista é recusado: senão ele
+// "liberaria" esse nome fora do próprio escopo (subselect irmão) ou pelo prefixo main.
+function conferirTabelas(sql, existentes) {
+  const tokens = [...sql.matchAll(TOKENS)].map((m) => m[0]).filter((x) => !/^(--|\/\*)/.test(x));
+  const plano = tokens.map((x) => (x[0] === "'" ? "''" : x)).join(" ");
+  const ctes = new Set([...plano.matchAll(CTE)].map((m) => nomeDaTabela(m[1]).nome));
+  const recusar = (nome) => falhar(`Tabela não permitida no consultar_sql: ${nome}. Tabelas aceitas: ${TABELAS_SQL.join(", ")}${ctes.size ? " e os CTEs do comando" : ""}`);
+  for (const nome of ctes) if (nome.startsWith("sqlite_") || (existentes.has(nome) && !TABELAS_SQL.includes(nome))) recusar(nome);
+  const emFontes = [false]; // por nível de parêntese: estamos numa lista de fontes (FROM a, b JOIN c)?
+  let espera = false;
+  tokens.forEach((tk, i) => {
+    const kw = /^[A-Za-z]+$/.test(tk) ? tk.toUpperCase() : null;
+    const d = emFontes.length - 1;
+    if (espera) {
+      espera = false;
+      if (tk === "(") {
+        if (!["SELECT", "WITH", "VALUES"].includes(tokens[i + 1]?.toUpperCase())) recusar("(…) depois de FROM/JOIN");
+      } else {
+        const { nome, qualificado } = nomeDaTabela(tk);
+        if (nome.startsWith("sqlite_") || !(TABELAS_SQL.includes(nome) || (!qualificado && ctes.has(nome)))) recusar(tk);
+        return;
+      }
+    }
+    if (tk === "(") emFontes.push(false);
+    else if (tk === ")") { if (emFontes.length > 1) emFontes.pop(); }
+    else if (kw === "FROM" && tokens[i - 1]?.toUpperCase() !== "DISTINCT") { emFontes[d] = true; espera = true; }
+    else if (kw === "JOIN") { emFontes[d] = true; espera = true; }
+    else if (kw === "IN" && tokens[i + 1] !== "(") espera = true; // `x IN tabela` e `x IN funcao_de_tabela(...)` leem uma fonte sem FROM
+    else if (tk === "," && emFontes[d]) espera = true;
+    else if (kw && FIM_DE_FONTES.has(kw)) emFontes[d] = false;
+  });
+}
 
 const texto = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
 function exigirData(d, padrao) {
@@ -423,6 +482,7 @@ const EXECUTAR = {
     const ate = exigirData(a.ate, hojeSP());
     const de = exigirData(a.de, somarDias(ate, -30));
     const lim = limite(a.limite, 50, 300);
+    const offset = deslocamento(a.offset);
     let catPk = null;
     if (texto(a.categoria)) {
       const r = resolverCategoria(cat, a.categoria);
@@ -430,18 +490,20 @@ const EXECUTAR = {
     }
     const carteira = texto(a.carteira) ? resolverCarteira(cat, a.carteira).pk : null;
     const busca = texto(a.texto) ? `%${a.texto.trim()}%` : null;
-    const { results } = await db.prepare(
-      `SELECT e.pk, e.dados, t.description, t.merchant, t.contraparte, ac.name AS conta
-       FROM espelho e LEFT JOIN transactions t ON e.pk = 'mb:' || t.id LEFT JOIN accounts ac ON ac.id = t.account_id
+    const filtros = [epochDe(de), epochDe(somarDias(ate, 1)), busca, catPk, carteira, a.valor_min ?? null, a.valor_max ?? null];
+    const fonte = `FROM espelho e LEFT JOIN transactions t ON e.pk = 'mb:' || t.id LEFT JOIN accounts ac ON ac.id = t.account_id
        WHERE e.tabela = 'transactions' AND e.deleted_at IS NULL
          AND json_extract(e.dados, '$.date_created') >= ?1 AND json_extract(e.dados, '$.date_created') < ?2
          AND (?3 IS NULL OR json_extract(e.dados, '$.name') LIKE ?3 OR json_extract(e.dados, '$.note') LIKE ?3 OR t.description LIKE ?3 OR t.merchant LIKE ?3 OR t.contraparte LIKE ?3)
          AND (?4 IS NULL OR json_extract(e.dados, '$.category_fk') = ?4 OR json_extract(e.dados, '$.sub_category_fk') = ?4)
          AND (?5 IS NULL OR json_extract(e.dados, '$.wallet_fk') = ?5)
-         AND (?6 IS NULL OR abs(json_extract(e.dados, '$.amount')) >= ?6) AND (?7 IS NULL OR abs(json_extract(e.dados, '$.amount')) <= ?7)
-       ORDER BY json_extract(e.dados, '$.date_created') DESC, e.pk LIMIT ?8`
-    ).bind(epochDe(de), epochDe(somarDias(ate, 1)), busca, catPk, carteira, a.valor_min ?? null, a.valor_max ?? null, lim).all();
-    return { de, ate, transacoes: results.map((r) => transacaoLegivel(r.pk, JSON.parse(r.dados), cat, r)) };
+         AND (?6 IS NULL OR abs(json_extract(e.dados, '$.amount')) >= ?6) AND (?7 IS NULL OR abs(json_extract(e.dados, '$.amount')) <= ?7)`;
+    const [{ results }, total] = await Promise.all([
+      db.prepare(`SELECT e.pk, e.dados, t.description, t.merchant, t.contraparte, ac.name AS conta ${fonte}
+       ORDER BY json_extract(e.dados, '$.date_created') DESC, e.pk LIMIT ?8 OFFSET ?9`).bind(...filtros, lim, offset).all(),
+      db.prepare(`SELECT count(*) AS n ${fonte}`).bind(...filtros).first("n"),
+    ]);
+    return { de, ate, transacoes: results.map((r) => transacaoLegivel(r.pk, JSON.parse(r.dados), cat, r)), ...pagina(offset, results.length, total) };
   },
 
   async editar_transacao(a, c) {
@@ -494,10 +556,14 @@ const EXECUTAR = {
   async ler_linhas(a, c) {
     if (!TABELAS_ESPELHO.includes(a.tabela)) falhar("Tabela desconhecida");
     const lim = limite(a.limite, 50, 500);
-    const { results } = await c.env.DB.prepare(
-      `SELECT pk, dados, updated_at, deleted_at, aparelho FROM espelho WHERE tabela = ?1 AND (?2 IS NULL OR pk = ?2) AND (?3 IS NULL OR dados LIKE ?3) ${a.incluir_apagadas ? "" : "AND deleted_at IS NULL"} ORDER BY server_at DESC LIMIT ?4`
-    ).bind(a.tabela, a.pk ?? null, texto(a.texto) ? `%${a.texto.trim()}%` : null, lim).all();
-    return { linhas: results.map((r) => ({ ...r, dados: r.dados == null ? null : JSON.parse(r.dados) })) };
+    const offset = deslocamento(a.offset);
+    const filtro = `FROM espelho WHERE tabela = ?1 AND (?2 IS NULL OR pk = ?2) AND (?3 IS NULL OR dados LIKE ?3) ${a.incluir_apagadas ? "" : "AND deleted_at IS NULL"}`;
+    const args = [a.tabela, a.pk ?? null, texto(a.texto) ? `%${a.texto.trim()}%` : null];
+    const [{ results }, total] = await Promise.all([
+      c.env.DB.prepare(`SELECT pk, dados, updated_at, deleted_at, aparelho ${filtro} ORDER BY server_at DESC, pk LIMIT ?4 OFFSET ?5`).bind(...args, lim, offset).all(),
+      c.env.DB.prepare(`SELECT count(*) AS n ${filtro}`).bind(...args).first("n"),
+    ]);
+    return { linhas: results.map((r) => ({ ...r, dados: r.dados == null ? null : JSON.parse(r.dados) })), ...pagina(offset, results.length, total) };
   },
 
   async escrever_linha(a, c) {
@@ -524,7 +590,8 @@ const EXECUTAR = {
     if (!/^(select|with)\b/i.test(sql)) falhar("Só SELECT ou WITH");
     if (sql.includes(";")) falhar("Um comando só");
     if (SQL_PROIBIDO.test(sql)) falhar("Só leitura: o comando tem palavra de escrita");
-    if (TABELAS_SECRETAS.test(sql)) falhar("Tabela de credenciais fora do alcance");
+    const { results: tabelas } = await c.env.DB.prepare("SELECT lower(name) AS n FROM sqlite_master WHERE type IN ('table', 'view')").all();
+    conferirTabelas(sql, new Set(tabelas.map((t) => t.n)));
     const { results } = await c.env.DB.prepare(`SELECT * FROM (${sql}\n) LIMIT ${MAX_LINHAS_SQL + 1}`).all();
     return { linhas: results.slice(0, MAX_LINHAS_SQL), cortado: results.length > MAX_LINHAS_SQL };
   },
@@ -593,8 +660,28 @@ O app liga sozinho a anotação quando há exatamente 1 transação compatível 
 Antes de apagar qualquer coisa, confirme com ele.
 fila_revisao, aplicar_ia e enviar_resumo são da revisão diária agendada (prompt em docs/ia-revisao-diaria.md). Numa conversa, só chame aplicar_ia ou enviar_resumo com o ok do Renan.`;
 
+// Conector de revisão (/mcp/revisao): a rotina das 21h só lê, aplica a revisão, manda o resumo e atualiza o banco. Sem SQL livre nem escrita genérica.
+const PERMITIDAS_REVISAO = new Set(["aplicar_ia", "enviar_resumo", "atualizar_banco"]);
+const INSTRUCOES_REVISAO = `RenanCash, conector da revisão diária (BRL, America/Sao_Paulo). Siga o roteiro da rotina: fila_revisao, aplicar_ia só com certeza, enviar_resumo uma vez e atualizar_banco quando precisar. Só leitura e essas três ações; qualquer outra mudança é no conector completo.`;
+
 const resultado = (id, result) => ({ jsonrpc: "2.0", id, result });
 const erroRpc = (id, code, message) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
+
+const RETENCAO_CHAMADAS_DIAS = 90;
+const NA_REVISAO = FERRAMENTAS.filter((f) => (f.annotations.readOnlyHint && f.name !== "consultar_sql") || PERMITIDAS_REVISAO.has(f.name));
+const NOMES_REVISAO = new Set(NA_REVISAO.map((f) => f.name));
+
+// Uma linha por tools/call, em segundo plano e sem os argumentos. Falha ao gravar nunca derruba a resposta.
+function registrarChamada(c, ferramenta, ok, ms, erro) {
+  const grava = c.env.DB.prepare("INSERT INTO mcp_chamadas (em, cliente, perfil, ferramenta, ok, ms, erro) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)")
+    .bind(new Date().toISOString(), c.cliente, c.perfil, String(ferramenta ?? "?").slice(0, 80), ok ? 1 : 0, ms, erro ? String(erro).slice(0, 200) : null)
+    .run().catch((e) => console.error("MCP: registro da chamada falhou", e?.message || e));
+  c.ctx.waitUntil(grava);
+}
+
+// Faxina do registro (tick do backup): apaga o que passou de 90 dias.
+export const limparChamadas = (db, agora = new Date()) =>
+  db.prepare("DELETE FROM mcp_chamadas WHERE em < ?1").bind(new Date(agora.getTime() - RETENCAO_CHAMADAS_DIAS * 86400000).toISOString()).run();
 
 async function chamar(msg, c) {
   const { id, method, params } = msg;
@@ -604,36 +691,57 @@ async function chamar(msg, c) {
       protocolVersion: VERSOES.includes(pedida) ? pedida : VERSOES[0],
       capabilities: { tools: { listChanged: false } },
       serverInfo: { name: "renancash", title: "RenanCash", version: "1.0.0" },
-      instructions: INSTRUCOES,
+      instructions: c.perfil === "revisao" ? INSTRUCOES_REVISAO : INSTRUCOES,
     });
   }
   if (method === "ping") return resultado(id, {});
-  if (method === "tools/list") return resultado(id, { tools: FERRAMENTAS });
+  if (method === "tools/list") return resultado(id, { tools: c.perfil === "revisao" ? NA_REVISAO : FERRAMENTAS });
   if (method === "tools/call") {
-    const f = EXECUTAR[params?.name];
-    if (!f) return erroRpc(id, -32602, "Ferramenta desconhecida: " + params?.name);
+    const nome = params?.name;
+    const inicio = Date.now();
+    let erro = null;
     try {
+      const f = Object.hasOwn(EXECUTAR, nome) ? EXECUTAR[nome] : null; // sem herdar constructor/toString do Object
+      if (!f) {
+        erro = "Ferramenta desconhecida";
+        return erroRpc(id, -32602, "Ferramenta desconhecida: " + nome);
+      }
+      if (c.perfil === "revisao" && !NOMES_REVISAO.has(nome)) {
+        erro = `Este conector (revisão) não permite ${nome}; use o conector completo`;
+        return resultado(id, { content: [{ type: "text", text: erro }], isError: true });
+      }
       const r = await f(params.arguments ?? {}, c);
       return resultado(id, { content: [{ type: "text", text: JSON.stringify(r) }], structuredContent: r });
     } catch (e) {
-      if (!(e instanceof ErroGravacao)) console.error("MCP", params?.name, e?.stack || e);
-      return resultado(id, { content: [{ type: "text", text: "Erro: " + (e?.message || e) }], isError: true });
+      if (!(e instanceof ErroGravacao)) console.error("MCP", nome, e?.stack || e);
+      const msg = e?.message || String(e);
+      erro = nome === "consultar_sql" ? "Erro no consultar_sql" : msg; // a mensagem do D1 pode repetir o comando, e o registro não guarda argumentos
+      return resultado(id, { content: [{ type: "text", text: "Erro: " + msg }], isError: true });
+    } finally {
+      registrarChamada(c, nome, !erro, Date.now() - inicio, erro);
     }
   }
   return erroRpc(id, -32601, "Método não suportado: " + method);
 }
 
-// deps: { baseCiclo(), atualizar(), enviarPendentes() } vindos do index.js (evita import circular).
-export async function tratarMcp(request, env, ctx, deps) {
+// deps: { baseCiclo(), atualizar(), enviarPendentes(), limitar()? } vindos do index.js (evita import circular).
+// perfil: "completo" (/mcp) ou "revisao" (/mcp/revisao); cliente: id do cliente OAuth (para o registro de chamadas).
+export async function tratarMcp(request, env, ctx, deps, perfil = "completo", cliente = null) {
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
   let corpo;
   try { corpo = await request.json(); } catch { return Response.json(erroRpc(null, -32700, "JSON inválido"), { status: 400 }); }
-  const c = { env, ctx, deps };
+  const c = { env, ctx, deps, perfil, cliente };
   const lote = Array.isArray(corpo) ? corpo : [corpo];
   const respostas = [];
+  let chamadas = 0;
   for (const msg of lote) {
     if (msg?.jsonrpc !== "2.0" || typeof msg.method !== "string") { if (msg?.id != null) respostas.push(erroRpc(msg.id, -32600, "Pedido inválido")); continue; }
     if (msg.id == null) continue; // notificação (notifications/initialized etc.)
+    // O pedido HTTP já gastou 1 do limite; num lote, cada tools/call a mais gasta outro (senão um lote furaria as 120 por minuto).
+    if (msg.method === "tools/call" && chamadas++ > 0 && deps.limitar && !(await deps.limitar())) {
+      respostas.push(erroRpc(msg.id, -32000, "Muitas chamadas ao conector. Espere 1 minuto."));
+      continue;
+    }
     respostas.push(await chamar(msg, c));
   }
   if (!respostas.length) return new Response(null, { status: 202 });

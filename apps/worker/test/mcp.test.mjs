@@ -39,10 +39,10 @@ const pkce = async () => {
 };
 const form = (o) => ({ method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(o).toString() });
 
-async function conectar(pedir) {
+async function conectar(pedir, resource) {
   const reg = await (await pedir("/oauth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_name: "Claude", redirect_uris: [CALLBACK] }) })).json();
   const { verificador, desafio } = await pkce();
-  const campos = { response_type: "code", client_id: reg.client_id, redirect_uri: CALLBACK, code_challenge: desafio, code_challenge_method: "S256", state: "xyz" };
+  const campos = { response_type: "code", client_id: reg.client_id, redirect_uri: CALLBACK, code_challenge: desafio, code_challenge_method: "S256", state: "xyz", ...(resource ? { resource } : {}) };
   const r = await pedir("/oauth/authorize", form({ ...campos, senha: "senha" }));
   assert.equal(r.status, 302);
   const volta = new URL(r.headers.get("location"));
@@ -51,9 +51,9 @@ async function conectar(pedir) {
   return { ...tok, client_id: reg.client_id, campos };
 }
 
-function cliente(pedir, token) {
+function cliente(pedir, token, caminho = "/mcp") {
   let n = 0;
-  const rpc = async (method, params) => (await pedir("/mcp", { method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: ++n, method, params }) })).json();
+  const rpc = async (method, params) => (await pedir(caminho, { method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: ++n, method, params }) })).json();
   const ferramenta = async (name, args = {}) => {
     const r = await rpc("tools/call", { name, arguments: args });
     if (r.result.isError) throw new Error(r.result.content[0].text);
@@ -265,4 +265,245 @@ test("instruções do MCP dizem que o app liga sozinho e que o Claude só confir
   const i = (await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } })).result.instructions;
   assert.match(i, /exatamente 1 transação compatível \(status automatica\)/);
   assert.match(i, /Com 0 ou 2\+/);
+});
+
+test("paginação: buscar_transacoes e ler_linhas devolvem total, cortado e proximo_offset", async () => {
+  const { pedir, linha } = await preparar();
+  const { ferramenta } = cliente(pedir, (await conectar(pedir)).access_token);
+  for (let i = 1; i <= 5; i++) await linha("transactions", "t" + i, { transaction_pk: "t" + i, name: "Gasto " + i, amount: -i, note: "", category_fk: "c-lazer", wallet_fk: "w-nu", date_created: epoch(hoje) + i, income: 0, paid: 1 });
+
+  const p1 = await ferramenta("buscar_transacoes", { limite: 2 });
+  assert.deepEqual([p1.transacoes.length, p1.total, p1.cortado, p1.proximo_offset], [2, 5, true, 2]);
+  const p2 = await ferramenta("buscar_transacoes", { limite: 2, offset: p1.proximo_offset });
+  const p3 = await ferramenta("buscar_transacoes", { limite: 2, offset: p2.proximo_offset });
+  assert.deepEqual([p3.transacoes.length, p3.total, p3.cortado, p3.proximo_offset], [1, 5, false, null]);
+  const todas = [...p1.transacoes, ...p2.transacoes, ...p3.transacoes].map((t) => t.pk);
+  assert.equal(new Set(todas).size, 5, "sem repetir nem pular");
+  assert.equal((await ferramenta("buscar_transacoes", { texto: "Gasto 3", limite: 1 })).total, 1, "total respeita os filtros");
+  assert.deepEqual((await ferramenta("buscar_transacoes", { offset: 99 })).transacoes, []);
+  await assert.rejects(ferramenta("buscar_transacoes", { offset: -1 }), /offset/);
+  await assert.rejects(ferramenta("ler_linhas", { tabela: "transactions", offset: 1.5 }), /offset/);
+
+  const l1 = await ferramenta("ler_linhas", { tabela: "transactions", limite: 3 });
+  assert.deepEqual([l1.linhas.length, l1.total, l1.cortado, l1.proximo_offset], [3, 5, true, 3]);
+  const l2 = await ferramenta("ler_linhas", { tabela: "transactions", limite: 3, offset: l1.proximo_offset });
+  assert.deepEqual([l2.linhas.length, l2.cortado, l2.proximo_offset], [2, false, null]);
+  assert.equal(new Set([...l1.linhas, ...l2.linhas].map((l) => l.pk)).size, 5);
+});
+
+test("consultar_sql: lista branca de tabelas (FROM, JOIN, vírgula, subselect, CTE, aspas, sqlite_*)", async () => {
+  const { pedir, tx } = await preparar();
+  const { ferramenta } = cliente(pedir, (await conectar(pedir)).access_token);
+  await tx("s1", "acc-b", -10, hoje, "PIX");
+  const n = async (sql) => (await ferramenta("consultar_sql", { sql })).linhas[0]?.n;
+
+  for (const sql of [
+    "SELECT count(*) AS n FROM transactions t JOIN accounts a ON a.id = t.account_id",
+    "SELECT count(*) AS n FROM transactions, accounts WHERE transactions.account_id = accounts.id",
+    "SELECT count(*) AS n FROM (SELECT * FROM accounts) x",
+    "SELECT count(*) AS n FROM accounts WHERE id IN (SELECT account_id FROM transactions)",
+    "WITH a AS (SELECT * FROM accounts), b AS (SELECT * FROM a) SELECT count(*) AS n FROM b",
+    "WITH RECURSIVE r(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM r WHERE x < 3) SELECT count(*) AS n FROM r",
+    'SELECT count(*) AS n FROM "accounts"',
+    "SELECT count(*) AS n FROM [accounts]",
+    "SELECT count(*) AS n FROM `accounts` AS c",
+    "SELECT count(*) AS n FROM main.accounts",
+    "SELECT count(*) AS n FROM ACCOUNTS",
+    "SELECT count(*) AS n FROM accounts /* FROM sqlite_master */ -- JOIN sqlite_master",
+    "SELECT type AS n FROM accounts GROUP BY type, name ORDER BY type, name LIMIT 1, 1",
+    "SELECT 'FROM sqlite_master' AS n",
+    "SELECT count(*) AS n FROM accounts WHERE id IN (SELECT account_id FROM transactions) AND type IN ('BANK', 'CREDIT')",
+    "WITH accounts AS (SELECT 1 AS n) SELECT n FROM accounts",
+  ]) assert.ok((await ferramenta("consultar_sql", { sql })).linhas, sql);
+  assert.equal(await n("SELECT count(*) AS n FROM transactions, accounts"), 2);
+
+  const recusa = (sql) => assert.rejects(ferramenta("consultar_sql", { sql }), /Tabela não permitida.*Tabelas aceitas: transactions, accounts, espelho, anotacoes/, sql);
+  for (const sql of [
+    "SELECT * FROM sqlite_master",
+    "SELECT * FROM SQLITE_SCHEMA",
+    "SELECT * FROM sqlite_sequence",
+    'SELECT * FROM "sqlite_master"',
+    "SELECT * FROM [sqlite_master]",
+    "SELECT * FROM `sqlite_master`",
+    "SELECT * FROM main.sqlite_master",
+    'SELECT * FROM "main"."sqlite_master"',
+    "SELECT * FROM temp.sqlite_master",
+    "SELECT * FROM/**/sqlite_master",
+    "SELECT * FROM accounts, sqlite_master",
+    "SELECT * FROM accounts a JOIN sqlite_master m ON 1",
+    "SELECT * FROM accounts a LEFT JOIN espelho_meta m ON 1",
+    "SELECT * FROM accounts WHERE id IN (SELECT name FROM sqlite_master)",
+    "SELECT * FROM (SELECT * FROM sqlite_master)",
+    "SELECT * FROM (accounts JOIN sqlite_master)",
+    "SELECT * FROM pragma_table_info('accounts')",
+    "SELECT * FROM json_each('[1]')",
+    "WITH x AS (SELECT 1) SELECT * FROM x, sqlite_master",
+    "SELECT a FROM accounts UNION SELECT name FROM sqlite_master",
+    "SELECT * FROM a.b.c",
+    "WITH mcp_oauth AS (SELECT 1) SELECT * FROM main.mcp_oauth",
+    "SELECT * FROM (WITH app_tokens AS (SELECT 1) SELECT * FROM app_tokens), app_tokens",
+    "WITH x AS (SELECT 1) SELECT * FROM main.x",
+    "SELECT count(*) FROM accounts WHERE 'x' IN app_tokens",
+    "SELECT count(*) FROM accounts WHERE 1 NOT IN pragma_table_info('mcp_oauth')",
+    "SELECT * FROM '  '",
+  ]) await recusa(sql);
+});
+
+const REVISAO = ORIGEM + "/mcp/revisao";
+const DA_REVISAO = ["listar_anotacoes", "resumo", "listar_contas", "listar_categorias", "buscar_transacoes", "ler_linhas", "fila_revisao", "saude", "aplicar_ia", "enviar_resumo", "atualizar_banco"];
+const rpcSimples = (pedir, token, caminho, method = "tools/list", params) => pedir(caminho, { method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+
+test("perfil revisão: tools/list filtrado, instruções curtas e recusa de outra ferramenta", async () => {
+  const { pedir } = await preparar();
+  const t = await conectar(pedir, REVISAO);
+  const { rpc, ferramenta } = cliente(pedir, t.access_token, "/mcp/revisao");
+  const nomes = (await rpc("tools/list")).result.tools.map((x) => x.name);
+  assert.deepEqual([...nomes].sort(), [...DA_REVISAO].sort());
+  assert.ok(!nomes.includes("consultar_sql") && !nomes.includes("apagar_linha") && !nomes.includes("escrever_linha"));
+  const ini = (await rpc("initialize", { protocolVersion: "2025-11-25" })).result;
+  assert.match(ini.instructions, /revisão diária/);
+  assert.ok(ini.instructions.length < 400);
+
+  for (const nome of ["consultar_sql", "apagar_transacao", "escrever_linha", "anotar_gasto"]) {
+    const r = (await rpc("tools/call", { name: nome, arguments: { sql: "SELECT 1" } })).result;
+    assert.equal(r.isError, true);
+    assert.equal(r.content[0].text, `Este conector (revisão) não permite ${nome}; use o conector completo`);
+  }
+  assert.equal((await rpc("tools/call", { name: "inexistente" })).error.code, -32602);
+  assert.ok((await ferramenta("listar_categorias")).categorias, "leitura passa");
+});
+
+test("perfil revisão: token amarrado ao resource, 403 em /mcp e perfil preservado no refresh", async () => {
+  const { pedir, db } = await preparar();
+  const t = await conectar(pedir, REVISAO);
+  const dadosDe = async (tipo) => (await db.prepare("SELECT dados FROM mcp_oauth WHERE tipo = ?1").bind(tipo).first("dados"));
+  assert.equal(await dadosDe("acesso"), '{"perfil":"revisao"}');
+  assert.equal(await dadosDe("refresh"), '{"perfil":"revisao"}');
+
+  const negado = await rpcSimples(pedir, t.access_token, "/mcp");
+  assert.equal(negado.status, 403);
+  assert.match((await negado.json()).erro, /revisão/);
+  assert.equal((await rpcSimples(pedir, t.access_token, "/mcp/revisao")).status, 200);
+
+  const novo = await (await pedir("/oauth/token", form({ grant_type: "refresh_token", refresh_token: t.refresh_token, client_id: t.client_id }))).json();
+  assert.equal((await rpcSimples(pedir, novo.access_token, "/mcp")).status, 403, "o perfil sobrevive ao refresh");
+  assert.equal((await rpcSimples(pedir, novo.access_token, "/mcp/revisao")).status, 200);
+  assert.equal(await db.prepare("SELECT count(*) AS n FROM mcp_oauth WHERE tipo IN ('acesso', 'refresh') AND dados = '{\"perfil\":\"revisao\"}'").first("n"), 3, "acesso antigo + acesso e refresh novos (o refresh antigo foi consumido)");
+});
+
+test("perfil completo: token sem perfil funciona em /mcp e, filtrado, em /mcp/revisao; resource /mcp não amarra", async () => {
+  const { pedir, db } = await preparar();
+  for (const resource of [undefined, ORIGEM + "/mcp"]) {
+    const t = await conectar(pedir, resource);
+    assert.equal(await db.prepare("SELECT dados FROM mcp_oauth WHERE hash IS NOT NULL AND tipo = 'acesso' ORDER BY criado DESC, rowid DESC LIMIT 1").first("dados"), null);
+    const completo = (await cliente(pedir, t.access_token).rpc("tools/list")).result.tools.length;
+    const filtrado = (await cliente(pedir, t.access_token, "/mcp/revisao").rpc("tools/list")).result.tools.map((x) => x.name);
+    assert.ok(completo > filtrado.length);
+    assert.deepEqual([...filtrado].sort(), [...DA_REVISAO].sort());
+  }
+});
+
+test("perfil revisão: metadados do recurso, 401 com resource_metadata certo e tela de autorização", async () => {
+  const { pedir } = await preparar();
+  const meta = await (await pedir("/.well-known/oauth-protected-resource/mcp/revisao")).json();
+  assert.equal(meta.resource, REVISAO);
+  assert.equal(meta.resource_name, "RenanCash (revisão diária)");
+  assert.equal((await (await pedir("/.well-known/oauth-protected-resource/mcp")).json()).resource, ORIGEM + "/mcp");
+  assert.equal((await (await pedir("/.well-known/oauth-protected-resource")).json()).resource_name, "RenanCash");
+
+  const sem = await pedir("/mcp/revisao", { method: "POST", body: "{}" });
+  assert.equal(sem.status, 401);
+  assert.match(sem.headers.get("www-authenticate"), /resource_metadata="https:\/\/meu-banco\.test\/\.well-known\/oauth-protected-resource\/mcp\/revisao"/);
+  assert.match((await pedir("/mcp", { method: "POST", body: "{}" })).headers.get("www-authenticate"), /oauth-protected-resource"$/);
+
+  const reg = await (await pedir("/oauth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_name: "Claude", redirect_uris: [CALLBACK] }) })).json();
+  const { desafio } = await pkce();
+  const tela = async (resource) => (await pedir("/oauth/authorize?" + new URLSearchParams({ response_type: "code", client_id: reg.client_id, redirect_uri: CALLBACK, code_challenge: desafio, code_challenge_method: "S256", resource }))).text();
+  const rev = await tela(REVISAO);
+  assert.match(rev, /Este conector poderá ler os dados, aplicar classificações da revisão diária, enviar o resumo e atualizar o banco\./);
+  assert.ok(!rev.includes("alterar todos os dados"));
+  assert.match(await tela(ORIGEM + "/mcp"), /ler e alterar todos os dados/);
+  const hostil = await tela('https://x/"><script>alert(1)</script>/mcp/revisao');
+  assert.ok(!hostil.includes("<script>alert") && hostil.includes("&lt;script&gt;"), "resource é escapado");
+});
+
+test("registro de chamadas: uma linha por tools/call, sem argumentos, com ok/erro, perfil e cliente", async () => {
+  const { pedir, db, esperar } = await preparar();
+  const t = await conectar(pedir);
+  const { rpc } = cliente(pedir, t.access_token);
+  await rpc("tools/call", { name: "listar_categorias", arguments: {} });
+  await rpc("tools/call", { name: "anotar_gasto", arguments: { valor: -1, descricao: "SEGREDO-NO-ARGUMENTO" } });
+  await rpc("tools/call", { name: "nao_existe" });
+  await rpc("tools/call", { name: "consultar_sql", arguments: { sql: "SELECT coluna_secreta FROM accounts" } });
+  await rpc("tools/list");
+  const rev = cliente(pedir, (await conectar(pedir, REVISAO)).access_token, "/mcp/revisao");
+  await rev.rpc("tools/call", { name: "consultar_sql", arguments: { sql: "SELECT 1" } });
+  await esperar();
+
+  const { results } = await db.prepare("SELECT * FROM mcp_chamadas ORDER BY id").all();
+  assert.deepEqual(results.map((r) => [r.perfil, r.ferramenta, r.ok]), [["completo", "listar_categorias", 1], ["completo", "anotar_gasto", 0], ["completo", "nao_existe", 0], ["completo", "consultar_sql", 0], ["revisao", "consultar_sql", 0]]);
+  assert.ok(results.every((r) => r.cliente?.startsWith("mcp_") && Number.isInteger(r.ms) && r.ms >= 0 && /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(r.em)));
+  assert.equal(results[0].erro, null);
+  assert.match(results[1].erro, /Valor deve ser um número positivo/);
+  assert.equal(results[3].erro, "Erro no consultar_sql");
+  assert.match(results[4].erro, /não permite consultar_sql/);
+  assert.ok(!/SEGREDO-NO-ARGUMENTO|coluna_secreta/.test(JSON.stringify(results)), "argumentos nunca são gravados");
+  assert.ok(results.every((r) => (r.erro?.length ?? 0) <= 200));
+});
+
+test("registro de chamadas: erro longo é cortado em 200 e falha ao gravar não derruba a resposta", async () => {
+  const { pedir, env, db, esperar } = await preparar();
+  const { rpc } = cliente(pedir, (await conectar(pedir)).access_token);
+  await rpc("tools/call", { name: "anotar_gasto", arguments: { valor: 1, descricao: "x", categoria: "Y".repeat(500) } });
+  await esperar();
+  assert.equal(await db.prepare("SELECT length(erro) AS n FROM mcp_chamadas").first("n"), 200);
+
+  const prepare = env.DB.prepare.bind(env.DB);
+  env.DB = { ...env.DB, prepare: (sql) => (sql.includes("INSERT INTO mcp_chamadas") ? { bind: () => ({ run: async () => { throw new Error("D1 fora"); } }) } : prepare(sql)), batch: (c) => db.batch(c) };
+  const erros = [];
+  const original = console.error;
+  console.error = (...a) => erros.push(a.join(" "));
+  try {
+    const r = await rpc("tools/call", { name: "listar_categorias", arguments: {} });
+    assert.ok(r.result.structuredContent.categorias);
+    await esperar();
+  } finally { console.error = original; }
+  assert.ok(erros.some((e) => e.includes("registro da chamada falhou") && e.includes("D1 fora")));
+});
+
+test("registro de chamadas: o tick das 07h UTC apaga o que tem mais de 90 dias", async () => {
+  const { env, ctx, worker, esperar, db } = await (async () => { const a = criarAmbiente({}); return { ...a, db: a.env.DB }; })();
+  const t = Date.UTC(2026, 10, 9, 7, 7);
+  const ha = (d) => new Date(t - d * 86400000).toISOString();
+  for (const [em, f] of [[ha(91), "velha"], [ha(89), "recente"]]) await db.prepare("INSERT INTO mcp_chamadas (em, cliente, perfil, ferramenta, ok, ms) VALUES (?1, 'c', 'completo', ?2, 1, 1)").bind(em, f).run();
+  await worker.scheduled({ scheduledTime: Date.UTC(2026, 10, 9, 10, 7) }, env, ctx);
+  await esperar();
+  assert.equal(await db.prepare("SELECT count(*) AS n FROM mcp_chamadas").first("n"), 2, "fora das 07h UTC não faz faxina");
+  await worker.scheduled({ scheduledTime: t }, env, ctx);
+  await esperar();
+  assert.deepEqual((await db.prepare("SELECT ferramenta FROM mcp_chamadas").all()).results.map((r) => r.ferramenta), ["recente"]);
+});
+
+test("rate limit: estourou o LIMITE_MCP dá 429 com retry-after; chave por cliente; sem binding não limita", async () => {
+  const chaves = [];
+  let liberado = true;
+  const { pedir } = await preparar();
+  const amb = criarAmbiente({ LIMITE_MCP: { limit: async ({ key }) => { chaves.push(key); return { success: liberado }; } } });
+  const t = await conectar(amb.pedir);
+  const { rpc } = cliente(amb.pedir, t.access_token);
+  assert.ok((await rpc("tools/list")).result.tools);
+  assert.deepEqual(chaves, ["mcp:" + t.client_id]);
+
+  liberado = false;
+  for (const caminho of ["/mcp", "/mcp/revisao"]) {
+    const r = await rpcSimples(amb.pedir, t.access_token, caminho);
+    assert.equal(r.status, 429);
+    assert.equal(r.headers.get("retry-after"), "60");
+    assert.deepEqual(await r.json(), { erro: "Muitas chamadas ao conector. Espere 1 minuto." });
+  }
+  assert.equal((await amb.pedir("/mcp", { method: "POST", body: "{}" })).status, 401, "sem token não gasta o limite");
+  assert.equal(chaves.length, 3);
+
+  const livre = cliente(pedir, (await conectar(pedir)).access_token);
+  assert.ok((await livre.rpc("tools/list")).result.tools, "sem binding: sem limite");
 });

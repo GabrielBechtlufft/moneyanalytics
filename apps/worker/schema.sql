@@ -162,11 +162,25 @@ CREATE TABLE IF NOT EXISTS mcp_oauth (
   hash    TEXT PRIMARY KEY,
   tipo    TEXT NOT NULL,                  -- codigo | acesso | refresh
   cliente TEXT NOT NULL,
-  dados   TEXT,                           -- código: { destino, desafio }
+  dados   TEXT,                           -- código: { destino, desafio, perfil? }; acesso e refresh: { perfil? } (perfil "revisao" = conector /mcp/revisao)
   expira  INTEGER NOT NULL,
   criado  INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_mcp_oauth_expira ON mcp_oauth(expira);
+
+-- Registro de cada tools/call do conector MCP: quem chamou, qual ferramenta, se deu certo e quanto demorou. Nunca guarda os argumentos
+-- (só a mensagem de erro, cortada em 200 caracteres). Linhas com mais de 90 dias saem no tick do backup (04h07 BRT).
+CREATE TABLE IF NOT EXISTS mcp_chamadas (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  em         TEXT NOT NULL,               -- ISO UTC
+  cliente    TEXT,                        -- id do cliente OAuth (mcp_clientes)
+  perfil     TEXT NOT NULL,               -- completo | revisao
+  ferramenta TEXT NOT NULL,
+  ok         INTEGER NOT NULL,            -- 1 | 0
+  ms         INTEGER NOT NULL,
+  erro       TEXT                         -- até 200 caracteres
+);
+CREATE INDEX IF NOT EXISTS idx_mcp_chamadas_em ON mcp_chamadas(em);
 
 -- Gastos contados ao Claude antes de o banco lançar. pendente -> vinculada (ligada a transacao_id) -> aplicada (gravada no espelho).
 CREATE TABLE IF NOT EXISTS anotacoes (
