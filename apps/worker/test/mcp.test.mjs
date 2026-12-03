@@ -407,9 +407,9 @@ test("perfil revisão: metadados do recurso, 401 com resource_metadata certo e t
   const { pedir } = await preparar();
   const meta = await (await pedir("/.well-known/oauth-protected-resource/mcp/revisao")).json();
   assert.equal(meta.resource, REVISAO);
-  assert.equal(meta.resource_name, "RenanCash (revisão diária)");
+  assert.equal(meta.resource_name, "MoneyAnalytics (revisão diária)");
   assert.equal((await (await pedir("/.well-known/oauth-protected-resource/mcp")).json()).resource, ORIGEM + "/mcp");
-  assert.equal((await (await pedir("/.well-known/oauth-protected-resource")).json()).resource_name, "RenanCash");
+  assert.equal((await (await pedir("/.well-known/oauth-protected-resource")).json()).resource_name, "MoneyAnalytics");
 
   const sem = await pedir("/mcp/revisao", { method: "POST", body: "{}" });
   assert.equal(sem.status, 401);

@@ -1,4 +1,4 @@
-<h1 align="center" style="font-size:28px; line-height:1"><b>RenanCash</b></h1>
+<h1 align="center" style="font-size:28px; line-height:1"><b>MoneyAnalytics</b></h1>
 
 <div align="center">
   <img alt="Ícone" src="promotional/icons/icon.png" width="150px">
@@ -6,13 +6,13 @@
 
 <br />
 
-RenanCash é um app de finanças pessoais com sincronização do Meu Banco. É um fork GPL-3.0 do [Cashew](https://github.com/jameskokoska/Cashew), de James Kokoska; as seções em inglês abaixo vêm da documentação do projeto original.
+MoneyAnalytics é um app de finanças pessoais com sincronização do Meu Banco. É um fork GPL-3.0 do [Cashew](https://github.com/jameskokoska/Cashew), de James Kokoska; as seções em inglês abaixo vêm da documentação do projeto original.
 
 ---
 
 ## Estrutura do repositório
 
-Tudo do RenanCash fica neste repositório (o antigo `meu-banco` foi trazido para cá com o histórico):
+Tudo do MoneyAnalytics fica neste repositório (o antigo `meu-banco` foi trazido para cá com o histórico):
 
 | Pasta | O que é |
 |---|---|
@@ -25,11 +25,11 @@ Servidor: `pnpm install` na raiz, `pnpm test` para os testes e `pnpm dev`/`pnpm 
 
 ## Atualizações
 
-O RenanCash é distribuído por GitHub Releases, não pela Play Store.
+O MoneyAnalytics é distribuído por GitHub Releases, não pela Play Store.
 
-- Primeira instalação: baixe o `.apk` mais recente em [Releases](https://github.com/renanrmsantos14/renancash/releases/latest) e instale manualmente (permita "instalar apps desconhecidos" para o navegador/gerenciador de arquivos).
+- Primeira instalação: baixe o `.apk` mais recente em [Releases](https://github.com/GabrielBechtlufft/moneyanalytics/releases/latest) e instale manualmente (permita "instalar apps desconhecidos" para o navegador/gerenciador de arquivos).
 - Depois disso o app avisa quando houver versão nova ao abrir, e há o botão "Procurar atualização" em Configurações > Meu Banco.
-- Integridade: o workflow publica junto do APK o arquivo `renancash-<versão>.apk.sha256` (saída do `sha256sum`). O app baixa esse hash, calcula o SHA-256 do APK e só abre o instalador se baterem; sem hash (Releases antigas) ou com hash diferente, recusa e pede o download manual em Releases. O download é cancelado após 30 s sem receber dados.
+- Integridade: o workflow publica junto do APK o arquivo `moneyanalytics-<versão>.apk.sha256` (saída do `sha256sum`). O app baixa esse hash, calcula o SHA-256 do APK e só abre o instalador se baterem; sem hash (Releases antigas) ou com hash diferente, recusa e pede o download manual em Releases. O download é cancelado após 30 s sem receber dados.
 - Publicar versão: automático. Cada merge na `main` que mexe em `budget/` incrementa PATCH e build (commit `Versão X [skip ci]` do bot), cria a tag, publica a Release com o APK assinado e republica o Worker com o web novo (workflow `deploy.yml`). Mudanças só em `apps/` ou `packages/` publicam o Worker direto. Para mudar MAJOR/MINOR, rode `scripts/nova-versao.sh 5.5.0+430` no PR; o merge publica essa versão.
 - Compilar localmente: `scripts/compilar.sh apk|apk-debug|web <destino>`; grava data/hora (America/Sao_Paulo) no build e o app mostra `vX.Y.Z · dd/mm/aaaa HH:mm` no canto de todas as telas.
 - Secrets necessários no repositório: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` e, para o Worker, `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID`.
@@ -261,9 +261,9 @@ Note: required Firebase.
 - Long term loans create a goal. However, the goals total is not used. Instead the total of the goal is calculated by totalling the proper polarity of transactions of the opposite type. For example, if it was a loan of 100$ lent out, the initial transaction would be 100$ of negative polarity (expense) and that would be the total of the goal. When a payment is made, it is made in the opposite (positive) polarity (income) and added to the total 'paid back'. We can easily find how much is remaining by taking the difference (or the addition including polarities).
 
 
-## RenanCash (fork com sincronização do Meu Banco)
+## MoneyAnalytics (fork com sincronização do Meu Banco)
 
-Este repositório é um fork GPL-3.0 do [Cashew](https://github.com/jameskokoska/Cashew), mantido sob a mesma licença. As mudanças: id de aplicativo `br.renan.meucashew` (mantido do nome anterior para atualizar sem perder dados; instala ao lado do Cashew original), sem Firebase/google-services e sincronização das transações do Meu Banco.
+Este repositório é um fork GPL-3.0 do [Cashew](https://github.com/jameskokoska/Cashew), mantido sob a mesma licença. As mudanças: id de aplicativo `br.gabrielbechtlufft.moneyanalytics` (mantido do nome anterior para atualizar sem perder dados; instala ao lado do Cashew original), sem Firebase/google-services e sincronização das transações do Meu Banco.
 
 Como configurar a sincronização:
 1. No painel do Meu Banco, gere um token de app (`mb_...`).

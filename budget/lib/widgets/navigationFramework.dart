@@ -360,7 +360,7 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework> {
         builder: (context) => ehDesktop(context)
             ? const PainelDesktop()
             : const InicioEditorial()), // 0
-    // Computador: tabela com detalhe ao lado; celular: lista do RenanCash.
+    // Computador: tabela com detalhe ao lado; celular: lista do MoneyAnalytics.
     Builder(
         builder: (context) => ehDesktop(context)
             ? const TransacoesDesktop()

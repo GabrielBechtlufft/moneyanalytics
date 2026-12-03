@@ -74,7 +74,7 @@ class EspelhoFase extends StatelessWidget {
                       children: [
                         Text('Aguardando o celular enviar os dados', style: EdTexto.h2(context)),
                         const SizedBox(height: 4),
-                        Text('Abra o RenanCash no celular e confirme o envio. Até lá, o app segue como está.',
+                        Text('Abra o MoneyAnalytics no celular e confirme o envio. Até lá, o app segue como está.',
                             style: EdTexto.corpo(context)),
                       ],
                     ),

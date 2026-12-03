@@ -1,4 +1,4 @@
-// Servidor MCP (Streamable HTTP, respostas JSON, sem sessão) para o claude.ai controlar o RenanCash.
+// Servidor MCP (Streamable HTTP, respostas JSON, sem sessão) para o claude.ai controlar o MoneyAnalytics.
 // Escrita sempre pelo espelho (mesmo LWW e aviso em tempo real do app), como o aparelho "claude".
 // Anotações: o Renan conta um gasto ao Claude antes de o banco lançar; quando a transação chega, o Claude mostra as candidatas
 // e, com a confirmação, grava título, categoria e nota na transação `mb:<id>` como uma edição feita no app.
@@ -286,7 +286,7 @@ const FERRAMENTAS = [
   },
   {
     name: "saude",
-    title: "Saúde do RenanCash",
+    title: "Saúde do MoneyAnalytics",
     description: "Resultado do último check diário (07h07): bancos (Pluggy), IA, espelho e cron, cada um com status ok/atencao/erro, causa e ação sugerida; batimento_em e atrasado dizem se o próprio check está em dia. Só leitura.",
     inputSchema: obj({}),
     annotations: LEITURA,
@@ -654,7 +654,7 @@ const EXECUTAR = {
 
 // ---------- JSON-RPC ----------
 
-const INSTRUCOES = `RenanCash: finanças pessoais do Renan (BRL, fuso America/Sao_Paulo).
+const INSTRUCOES = `MoneyAnalytics: finanças pessoais do Renan (BRL, fuso America/Sao_Paulo).
 Quando o Renan contar um gasto ("gastei 45 no almoço"), chame anotar_gasto com valor, descrição e, se der para inferir, título curto e categoria do app (veja listar_categorias). O banco lança a transação até ~24 h depois.
 O app liga sozinho a anotação quando há exatamente 1 transação compatível (status automatica). Com 0 ou 2+, chame listar_anotacoes, mostre as candidatas e só chame confirmar_anotacao depois do ok dele. Nunca confirme sozinho.
 Antes de apagar qualquer coisa, confirme com ele.
@@ -662,7 +662,7 @@ fila_revisao, aplicar_ia e enviar_resumo são da revisão diária agendada (prom
 
 // Conector de revisão (/mcp/revisao): a rotina das 21h só lê, aplica a revisão, manda o resumo e atualiza o banco. Sem SQL livre nem escrita genérica.
 const PERMITIDAS_REVISAO = new Set(["aplicar_ia", "enviar_resumo", "atualizar_banco"]);
-const INSTRUCOES_REVISAO = `RenanCash, conector da revisão diária (BRL, America/Sao_Paulo). Siga o roteiro da rotina: fila_revisao, aplicar_ia só com certeza, enviar_resumo uma vez e atualizar_banco quando precisar. Só leitura e essas três ações; qualquer outra mudança é no conector completo.`;
+const INSTRUCOES_REVISAO = `MoneyAnalytics, conector da revisão diária (BRL, America/Sao_Paulo). Siga o roteiro da rotina: fila_revisao, aplicar_ia só com certeza, enviar_resumo uma vez e atualizar_banco quando precisar. Só leitura e essas três ações; qualquer outra mudança é no conector completo.`;
 
 const resultado = (id, result) => ({ jsonrpc: "2.0", id, result });
 const erroRpc = (id, code, message) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
@@ -690,7 +690,7 @@ async function chamar(msg, c) {
     return resultado(id, {
       protocolVersion: VERSOES.includes(pedida) ? pedida : VERSOES[0],
       capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: "renancash", title: "RenanCash", version: "1.0.0" },
+      serverInfo: { name: "moneyanalytics", title: "MoneyAnalytics", version: "1.0.0" },
       instructions: c.perfil === "revisao" ? INSTRUCOES_REVISAO : INSTRUCOES,
     });
   }

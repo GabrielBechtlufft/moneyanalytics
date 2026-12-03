@@ -274,7 +274,7 @@ Future<bool> confirmarTransacoesDeLink(
         ? "Adicionar esta transação?"
         : "Adicionar ${itens.length} transações?",
     description:
-        "Um link pediu para lançar no RenanCash. Só continue se foi você.\n\n${_resumoDeTransacoes(ctx, itens)}",
+        "Um link pediu para lançar no MoneyAnalytics. Só continue se foi você.\n\n${_resumoDeTransacoes(ctx, itens)}",
     icon: Icons.link_rounded,
     onSubmitLabel: "Adicionar",
     onSubmit: () => popRoute(ctx, true),

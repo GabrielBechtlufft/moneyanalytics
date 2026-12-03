@@ -928,7 +928,7 @@ Future<void> mbAtualizarWidget({Map<String, dynamic>? resumo});
 ```bash
 flutter test test/mb_segundo_plano_test.dart
 flutter build apk --debug
-adb shell cmd jobscheduler run -f br.renan.meucashew 999   # opcional; ou esperar 15 min
+adb shell cmd jobscheduler run -f br.gabrielbechtlufft.moneyanalytics 999   # opcional; ou esperar 15 min
 ```
 **Esperado:** verde.
 

@@ -34,7 +34,7 @@ Future<bool> _backupPadrao(BuildContext context) async =>
     await saveDBFileToDevice(
         boxContext: context,
         fileName:
-            "renancash-antes-de-arrumar-${cleanFileNameString(DateTime.now().toString())}.sql") ==
+            "moneyanalytics-antes-de-arrumar-${cleanFileNameString(DateTime.now().toString())}.sql") ==
     true;
 
 Future<List<TransactionWallet>> _arquivadasPadrao() async {

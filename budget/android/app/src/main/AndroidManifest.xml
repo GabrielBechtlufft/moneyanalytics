@@ -31,7 +31,7 @@
   </queries>
     <application
         android:requestLegacyExternalStorage="true"
-        android:label="RenanCash"
+        android:label="MoneyAnalytics"
         android:icon="@mipmap/ic_launcher">
         <!-- Use the new rendering engine Impeller (experimental) -->
         <!-- <meta-data

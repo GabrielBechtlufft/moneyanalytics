@@ -9,7 +9,7 @@ import 'package:budget/struct/mbSync/revisao.dart' show mbNormalizarRevisao;
 typedef MbHistorico = ({
   String pk,
   String nome,
-  double valor, // sinal do RenanCash: saída negativa
+  double valor, // sinal do MoneyAnalytics: saída negativa
   DateTime data,
   String categoriaPk,
   String? subPk,

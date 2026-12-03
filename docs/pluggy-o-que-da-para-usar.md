@@ -1,4 +1,4 @@
-# Pluggy: o que a API entrega e o que o RenanCash usa
+# Pluggy: o que a API entrega e o que o MoneyAnalytics usa
 
 Levantamento de 18/11/2026. Os nomes dos campos vêm das definições de tipos do SDK oficial (`pluggy-sdk` 0.94.3, `dist/types/*.d.ts`), que espelham a API. Nesta sessão não foi possível abrir docs.pluggy.ai (rede bloqueada). O que depende do comportamento de cada banco está marcado **[confirmar no primeiro sync real]**.
 

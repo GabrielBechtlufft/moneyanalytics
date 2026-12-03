@@ -1,4 +1,4 @@
-# Espelho completo do RenanCash — plano
+# Espelho completo do MoneyAnalytics — plano
 
 Decisões do usuário (18/11/2026): nuvem (D1) é a única verdade; cada linha de cada tabela sincroniza inteira; escrita otimista com fila; tempo real por Durable Object + WebSocket (fallback pull 60 s); conflito por linha, vence o `updated_at` mais novo; troca única com o APK como verdade (a web nunca semeia); dados iguais e aparência local; ciclo, alertas e notificações do Worker migram para o espelho.
 

@@ -8,7 +8,7 @@ import 'package:flutter/foundation.dart';
 //     e abate o mais antigo em aberto (FIFO). `sobra` é a parte do Pix que passou do saldo: com `sobra_para: "emprestimo"` e
 //     `sobra_id` ela abate outro empréstimo (reembolso e renda não mexem em empréstimo);
 //   registro `perdao:<empréstimo>` ({ valor, data }): o saldo restante é perdoado (vira gasto em `data`, ver meuBancoMapping) e sai do aberto.
-// Não há tabela própria nem transação no RenanCash: o empréstimo nem entra como gasto (Geral e orçamentos). Reaproveitar os "objetivos
+// Não há tabela própria nem transação no MoneyAnalytics: o empréstimo nem entra como gasto (Geral e orçamentos). Reaproveitar os "objetivos
 // de empréstimo" do Cashew criaria transações vinculadas por empréstimo, que mexem em gastos, orçamentos e saldos das carteiras.
 //
 // Os eventos são processados em ordem cronológica (no mesmo dia: empréstimo, devolução, perdão). Pagamento maior que o saldo do

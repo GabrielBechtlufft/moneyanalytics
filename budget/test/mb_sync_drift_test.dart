@@ -93,7 +93,7 @@ void main() {
           }
         ],
       };
-  test('trocar de conta apaga o espelho e o importado, e preserva o que é do RenanCash', () async {
+  test('trocar de conta apaga o espelho e o importado, e preserva o que é do MoneyAnalytics', () async {
     await _categoria('c1', 'Mercado');
     cliente.extra = banco();
     await sync();

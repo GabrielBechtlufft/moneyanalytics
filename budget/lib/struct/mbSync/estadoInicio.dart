@@ -335,7 +335,7 @@ Map<String, double> mbSaldosReais(List<Map<String, dynamic>> contas) => {
 Future<Map<String, double>> mbLerSaldosReais() async =>
     mbSaldosReais(_contasSalvas(await mbLerEstado('contas')));
 
-// Linhas mais recentes do RenanCash para a seção ÚLTIMAS (ficam em paralelo com o modelo, para abrir no editor).
+// Linhas mais recentes do MoneyAnalytics para a seção ÚLTIMAS (ficam em paralelo com o modelo, para abrir no editor).
 JoinedSelectStatement<HasResultSet, dynamic> _consultaUltimas() =>
     database.select(database.transactions).join([
     innerJoin(database.categories,

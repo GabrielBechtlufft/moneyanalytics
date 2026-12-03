@@ -11,7 +11,7 @@ O spec original previa um app Android em Expo e um web em React, aposentando o f
 
 | Spec original | Agora |
 |---|---|
-| `apps/mobile` (Expo, Reanimated, expo-background-task) | O próprio Meu Cashew no Android (`br.renan.meucashew`). Segundo plano com `workmanager` |
+| `apps/mobile` (Expo, Reanimated, expo-background-task) | O próprio Meu Cashew no Android (`br.gabrielbechtlufft.moneyanalytics`). Segundo plano com `workmanager` |
 | `apps/web` (React, Vite, Motion, IndexedDB) | Build web do mesmo Flutter (`flutter build web`, Drift web com sql.js no IndexedDB), servido pelo Worker em `/app/` |
 | Telas novas de orçamentos, metas, dívidas e assinaturas | As telas do Cashew que já existem (`budgetsListPage`, `objectivesListPage`, `creditDebtTransactionsPage`, `subscriptionsPage`), ligadas ao sync e ao visual Editorial |
 | CI do APK com `expo prebuild` | O workflow que já existe (`.github/workflows/release-android.yml`) e o atualizador por GitHub Releases |

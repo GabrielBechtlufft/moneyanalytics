@@ -1,19 +1,19 @@
 # Revisão diária do Claude (fase 3)
 
-Rotina agendada do Claude Code que usa só o conector MCP **RenanCash revisão** (`/mcp/revisao`; spec em `docs/ia-automatica-plano.md`, "Fase 3: spec").
+Rotina agendada do Claude Code que usa só o conector MCP **MoneyAnalytics revisão** (`/mcp/revisao`; spec em `docs/ia-automatica-plano.md`, "Fase 3: spec").
 
 ## Conector da rotina
 
-A rotina usa só o conector "RenanCash revisão", que no servidor expõe apenas a leitura (sem `consultar_sql`), `aplicar_ia`, `enviar_resumo` e `atualizar_banco`. O conector completo (`/mcp`) não deve ficar na rotina.
+A rotina usa só o conector "MoneyAnalytics revisão", que no servidor expõe apenas a leitura (sem `consultar_sql`), `aplicar_ia`, `enviar_resumo` e `atualizar_banco`. O conector completo (`/mcp`) não deve ficar na rotina.
 
 1. claude.ai → Configurações → Conectores → Adicionar conector personalizado.
-2. Nome `RenanCash revisão`, URL `https://renancash.renanrmsantos14.workers.dev/mcp/revisao`. Digite a senha do painel na tela que abrir (ela diz que o conector só lê, aplica a revisão, envia o resumo e atualiza o banco).
-3. Na rotina, habilite só o `RenanCash revisão` e tire o `renancash` (completo).
+2. Nome `MoneyAnalytics revisão`, URL `https://moneyanalytics.gabrielbechtlufft.workers.dev/mcp/revisao`. Digite a senha do painel na tela que abrir (ela diz que o conector só lê, aplica a revisão, envia o resumo e atualiza o banco).
+3. Na rotina, habilite só o `MoneyAnalytics revisão` e tire o `moneyanalytics` (completo).
 
 ## Agendamento
 
 - Horário: todo dia às 21h (America/Sao_Paulo).
-- Nuvem (rotina em claude.ai/code): o cron é lido em UTC, então use `0 0 * * *`, ou `CRON_TZ=America/Sao_Paulo 0 21 * * *`. Na aba Connectors da rotina, deixe habilitado só o `RenanCash revisão`.
+- Nuvem (rotina em claude.ai/code): o cron é lido em UTC, então use `0 0 * * *`, ou `CRON_TZ=America/Sao_Paulo 0 21 * * *`. Na aba Connectors da rotina, deixe habilitado só o `MoneyAnalytics revisão`.
 - Desktop (tarefa agendada do app): cron no horário local, `0 21 * * *`. Só roda com o app aberto e o computador acordado; se perder o horário, faz uma execução de recuperação.
 - Desligar só a aplicação (o resumo continua): `ia_claude = "0"` na tabela `config` do D1 (ou var `IA_CLAUDE`). `ia_auto = "0"` desliga toda a IA.
 
@@ -22,7 +22,7 @@ A rotina usa só o conector "RenanCash revisão", que no servidor expõe apenas 
 Copie o bloco abaixo como prompt da rotina.
 
 ```text
-Você faz a revisão diária das finanças do Renan no RenanCash, pelo conector MCP RenanCash revisão. Ele não está acompanhando: decida sozinho só o que for certeza e deixe o resto para ele.
+Você faz a revisão diária das finanças do Renan no MoneyAnalytics, pelo conector MCP MoneyAnalytics revisão. Ele não está acompanhando: decida sozinho só o que for certeza e deixe o resto para ele.
 
 Regras que não mudam:
 - Use apenas fila_revisao, listar_categorias, buscar_transacoes, aplicar_ia e enviar_resumo (atualizar_banco só se a fila parecer desatualizada).

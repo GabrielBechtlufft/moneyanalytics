@@ -24,7 +24,7 @@ export const metadadosRecurso = (origem, caminho = "") => {
     resource: origem + (revisao ? CAMINHO_REVISAO : "/mcp"),
     authorization_servers: [origem],
     bearer_methods_supported: ["header"],
-    resource_name: revisao ? "RenanCash (revisão diária)" : "RenanCash",
+    resource_name: revisao ? "MoneyAnalytics (revisão diária)" : "MoneyAnalytics",
   };
 };
 
@@ -37,7 +37,7 @@ export const metadadosServidor = (origem) => ({
   grant_types_supported: ["authorization_code", "refresh_token"],
   code_challenge_methods_supported: ["S256"],
   token_endpoint_auth_methods_supported: ["none"],
-  scopes_supported: ["renancash"],
+  scopes_supported: ["moneyanalytics"],
 });
 
 export async function registrarCliente(request, db) {
@@ -77,10 +77,10 @@ const CAMPOS = ["response_type", "client_id", "redirect_uri", "code_challenge", 
 function pagina({ cliente, params, erro }) {
   const permissao = ehRevisao(params.get("resource"))
     ? "Este conector poderá ler os dados, aplicar classificações da revisão diária, enviar o resumo e atualizar o banco."
-    : "Este conector poderá ler e alterar todos os dados do RenanCash.";
+    : "Este conector poderá ler e alterar todos os dados do MoneyAnalytics.";
   const escondidos = CAMPOS.filter((k) => params.get(k) != null).map((k) => `<input type="hidden" name="${k}" value="${esc(params.get(k))}">`).join("");
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Autorizar acesso · RenanCash</title><style>
+<title>Autorizar acesso · MoneyAnalytics</title><style>
 :root{color-scheme:light dark;--bg:#f6f6f4;--card:#fff;--tx:#1c1c1a;--sub:#6b6b66;--ac:#0f766e;--er:#b42318}
 @media (prefers-color-scheme:dark){:root{--bg:#121211;--card:#1c1c1b;--tx:#ededea;--sub:#a3a39d;--ac:#2dd4bf;--er:#f97066}}
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,sans-serif;padding:16px;box-sizing:border-box}
@@ -134,7 +134,7 @@ async function emitir(db, cliente, perfil) {
     db.prepare("INSERT INTO mcp_oauth (hash, tipo, cliente, dados, expira, criado) VALUES (?1, 'refresh', ?2, ?5, ?3, ?4)").bind(await hashToken(refresh), cliente, t + REFRESH_S, t, dados),
     db.prepare("DELETE FROM mcp_oauth WHERE expira < ?1").bind(t), // faxina
   ]);
-  return json({ access_token: acesso, token_type: "Bearer", expires_in: ACESSO_S, refresh_token: refresh, scope: "renancash" });
+  return json({ access_token: acesso, token_type: "Bearer", expires_in: ACESSO_S, refresh_token: refresh, scope: "moneyanalytics" });
 }
 
 export async function trocarToken(request, db) {

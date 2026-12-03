@@ -109,7 +109,7 @@ List<MbPadrao> mbRegistrarPadrao(List<MbPadrao> atuais, MbPadrao novo) {
 class MbLancamentoIa {
   final String pk, descricao, conta, categoriaNome;
   final String? categoriaPk;
-  final double valor; // sinal do RenanCash: saída negativa
+  final double valor; // sinal do MoneyAnalytics: saída negativa
   final DateTime data;
   final bool editado, pendente;
   final MbItemRevisao? revisao;

@@ -59,13 +59,13 @@ jobs:
       - name: Migração do D1 (idempotente)
         run: pnpm --filter @meu-banco/worker migrar -- --remote
 
-      # O Worker foi renomeado de meu-banco para renancash no painel (os secrets vão junto).
-      # Sem o rename, o deploy criaria um "renancash" vazio e o redirecionamento tomaria o lugar do antigo.
-      - name: Conferir o Worker renancash com secrets
+      # O Worker foi renomeado de meu-banco para moneyanalytics no painel (os secrets vão junto).
+      # Sem o rename, o deploy criaria um "moneyanalytics" vazio e o redirecionamento tomaria o lugar do antigo.
+      - name: Conferir o Worker moneyanalytics com secrets
         run: |
-          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/renancash/secrets"
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/moneyanalytics/secrets"
           if ! curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api" | grep -Eq '"name": ?"APP_PASSWORD"'; then
-            echo "::error::Renomeie o Worker meu-banco para renancash no painel da Cloudflare antes do deploy."
+            echo "::error::Renomeie o Worker meu-banco para moneyanalytics no painel da Cloudflare antes do deploy."
             exit 1
           fi
 

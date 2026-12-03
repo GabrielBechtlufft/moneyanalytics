@@ -6,7 +6,7 @@ description: "Verifica o atualizador do app (Android): busca da Release no GitHu
 
 ## Cobre
 - `budget/lib/struct/atualizador.dart`: `atualizadorInterpretarRelease` (puro: tag mais nova, APK, `.sha256`, URL confiável, tamanho), `atualizadorProcurar`, `atualizadorBaixarVerificado` (hash esperado → download com timeout de inatividade → tamanho → SHA-256 → apaga em qualquer falha), `atualizadorBaixarEInstalar` (diálogo de progresso sempre fechado no `finally`).
-- `.github/workflows/release-android.yml` (job `apk`): publica `renancash-<versão>.apk` e `renancash-<versão>.apk.sha256` (saída do `sha256sum`: `<64 hex>  <nome>`).
+- `.github/workflows/release-android.yml` (job `apk`): publica `moneyanalytics-<versão>.apk` e `moneyanalytics-<versão>.apk.sha256` (saída do `sha256sum`: `<64 hex>  <nome>`).
 - Testes: `budget/test/atualizador_test.dart` (cliente HTTP falso `MockClient`).
 
 ## Regras que precisam valer
@@ -18,5 +18,5 @@ description: "Verifica o atualizador do app (Android): busca da Release no GitHu
 
 ## Roteiro
 1. GitHub Actions ("Checks do PR"): `flutter test test/atualizador_test.dart` passa (hash certo, errado, ausente, stream parado, tamanho errado, URL ruim, build 0, sem downgrade). Não rode Flutter no PC local.
-2. Após o merge, na Release gerada pelo workflow: os assets têm o `.apk` e o `.apk.sha256`; `curl -sL <url do .sha256>` mostra `<hash>  renancash-<versão>.apk` e `sha256sum` do APK baixado bate.
+2. Após o merge, na Release gerada pelo workflow: os assets têm o `.apk` e o `.apk.sha256`; `curl -sL <url do .sha256>` mostra `<hash>  moneyanalytics-<versão>.apk` e `sha256sum` do APK baixado bate.
 3. No aparelho (versão anterior com a verificação): Configurações › procurar atualização → "Nova versão" → Atualizar → barra de progresso → instalador. Modo avião no meio do download: em até 30 s aparece "Falha ao baixar a atualização" e o diálogo fecha.

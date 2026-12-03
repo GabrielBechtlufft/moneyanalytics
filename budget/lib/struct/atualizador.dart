@@ -15,12 +15,12 @@ import 'package:path_provider/path_provider.dart';
 
 // O prefixo meu-cashew abaixo fica para links antigos (o GitHub redireciona o nome anterior).
 const String atualizadorUrlLatest =
-    "https://api.github.com/repos/renanrmsantos14/renancash/releases/latest";
+    "https://api.github.com/repos/GabrielBechtlufft/moneyanalytics/releases/latest";
 // Prefixos aceitos para baixar o APK (o GitHub redireciona para o CDN; o redirect é seguido pelo http).
-// Os dois nomes do repositório: depois do rename meu-cashew → renancash a API devolve links com o nome novo.
+// Os dois nomes do repositório: depois do rename meu-cashew → moneyanalytics a API devolve links com o nome novo.
 const List<String> _prefixosDownload = [
-  "https://github.com/renanrmsantos14/renancash/releases/download/",
-  "https://github.com/renanrmsantos14/meu-cashew/releases/download/",
+  "https://github.com/GabrielBechtlufft/moneyanalytics/releases/download/",
+  "https://github.com/GabrielBechtlufft/meu-cashew/releases/download/",
 ];
 const int _tamanhoMaximoApk = 300 * 1024 * 1024;
 const String _chaveOferta = "atualizacaoOfertada";
@@ -82,7 +82,7 @@ AtualizacaoDisponivel? atualizadorInterpretarRelease(
     Map<String, dynamic> dados, int buildAtual) {
   if (buildAtual <= 0) {
     throw const AtualizadorException(
-        "Não consegui ler a versão instalada do app. Baixe o APK mais recente manualmente na página de Releases do RenanCash.");
+        "Não consegui ler a versão instalada do app. Baixe o APK mais recente manualmente na página de Releases do MoneyAnalytics.");
   }
   final tag = (dados["tag_name"] ?? "").toString();
   if (!atualizadorTagEhMaisNova(tag, buildAtual)) return null;
@@ -97,7 +97,7 @@ AtualizacaoDisponivel? atualizadorInterpretarRelease(
   if (hash.isEmpty) {
     // Releases publicadas antes da verificação não têm hash: recusa, não instala às cegas.
     throw AtualizadorException(
-        "A versão ${atualizadorVersaoDaTag(tag)} foi publicada sem o hash SHA-256 e não pode ser instalada pelo app. Baixe o APK manualmente na página de Releases do RenanCash.");
+        "A versão ${atualizadorVersaoDaTag(tag)} foi publicada sem o hash SHA-256 e não pode ser instalada pelo app. Baixe o APK manualmente na página de Releases do MoneyAnalytics.");
   }
   final url = apk["browser_download_url"].toString();
   final urlHash = hash["browser_download_url"].toString();
@@ -224,7 +224,7 @@ Future<File> atualizadorBaixarVerificado(
         "Endereço de download não confiável. Nada foi baixado.");
   }
   final esperado = await _baixarHashEsperado(cliente, nova.urlSha256, inatividade);
-  final arquivo = File("${pasta.path}/renancash-${nova.versao}.apk");
+  final arquivo = File("${pasta.path}/moneyanalytics-${nova.versao}.apk");
   try {
     if (await arquivo.exists()) await arquivo.delete();
     final resp = await _comTimeout(

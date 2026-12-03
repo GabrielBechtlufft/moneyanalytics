@@ -164,7 +164,7 @@ void main() {
     expect(marca.height, 6 + 8);
   });
 
-  test('tema editorial dá contraste legível nos papéis de container usados pelo RenanCash', () {
+  test('tema editorial dá contraste legível nos papéis de container usados pelo MoneyAnalytics', () {
     double contraste(Color a, Color b) {
       final la = a.computeLuminance(), lb = b.computeLuminance();
       return (max(la, lb) + 0.05) / (min(la, lb) + 0.05);

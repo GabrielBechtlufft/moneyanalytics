@@ -101,7 +101,7 @@ ThemeMode modoDoTema(String? id) => switch (id) {
       _ => ThemeMode.system,
     };
 
-AppColors coresRenanCash(TemaPronto t) {
+AppColors coresMoneyAnalytics(TemaPronto t) {
   final e = t.cores;
   final claro = t.brilho == Brightness.light;
   return AppColors(colors: {
@@ -141,7 +141,7 @@ Color _melhorSobre(Color fundo, List<Color> candidatos) {
 ThemeData temaFlutter(TemaPronto t) {
   final e = t.cores;
   final b = t.brilho;
-  final coresApp = coresRenanCash(t);
+  final coresApp = coresMoneyAnalytics(t);
   final container = Color.alphaBlend(e.acc.withOpacity(.12), e.bg);
   final sobreAcc = _melhorSobre(e.acc, [Colors.white, e.bg]);
   final base = ThemeData(

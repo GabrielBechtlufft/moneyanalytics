@@ -26,11 +26,11 @@ void main() {
 
   test('só aceita APK das Releases do repositório via https', () {
     const base =
-        'https://github.com/renanrmsantos14/meu-cashew/releases/download/';
+        'https://github.com/GabrielBechtlufft/meu-cashew/releases/download/';
     expect(atualizadorUrlConfiavel('${base}v5.4.3+417/app.apk'), isTrue);
     expect(
         atualizadorUrlConfiavel(
-            'http://github.com/renanrmsantos14/meu-cashew/releases/download/v1/a.apk'),
+            'http://github.com/GabrielBechtlufft/meu-cashew/releases/download/v1/a.apk'),
         isFalse);
     expect(
         atualizadorUrlConfiavel('https://github.com.evil.com/x.apk'), isFalse);
@@ -41,18 +41,18 @@ void main() {
     expect(atualizadorUrlConfiavel('${base}../../../evil/a.apk'), isFalse);
   });
 
-  test('aceita o nome novo do repositório (renancash) e o antigo', () {
+  test('aceita o nome novo do repositório (moneyanalytics) e o antigo', () {
     expect(
         atualizadorUrlConfiavel(
-            'https://github.com/renanrmsantos14/renancash/releases/download/v5.4.17+431/renancash-5.4.17+431.apk'),
+            'https://github.com/GabrielBechtlufft/moneyanalytics/releases/download/v5.4.17+431/moneyanalytics-5.4.17+431.apk'),
         isTrue);
     expect(
         atualizadorUrlConfiavel(
-            'https://github.com/renanrmsantos14/renancash/releases/download/../../outro/a.apk'),
+            'https://github.com/GabrielBechtlufft/moneyanalytics/releases/download/../../outro/a.apk'),
         isFalse);
     expect(
         atualizadorUrlConfiavel(
-            'https://github.com/outro/renancash/releases/download/v1/a.apk'),
+            'https://github.com/outro/moneyanalytics/releases/download/v1/a.apk'),
         isFalse);
   });
 
@@ -63,20 +63,20 @@ void main() {
 
   group('Release', () {
     const base =
-        'https://github.com/renanrmsantos14/renancash/releases/download/v5.4.46+460/';
+        'https://github.com/GabrielBechtlufft/moneyanalytics/releases/download/v5.4.46+460/';
     Map<String, dynamic> release({bool comHash = true, String tag = 'v5.4.46+460'}) =>
         {
           'tag_name': tag,
           'assets': [
             {
-              'name': 'renancash-5.4.46+460.apk',
-              'browser_download_url': '${base}renancash-5.4.46+460.apk',
+              'name': 'moneyanalytics-5.4.46+460.apk',
+              'browser_download_url': '${base}moneyanalytics-5.4.46+460.apk',
               'size': 1000
             },
             if (comHash)
               {
-                'name': 'renancash-5.4.46+460.apk.sha256',
-                'browser_download_url': '${base}renancash-5.4.46+460.apk.sha256',
+                'name': 'moneyanalytics-5.4.46+460.apk.sha256',
+                'browser_download_url': '${base}moneyanalytics-5.4.46+460.apk.sha256',
                 'size': 90
               },
           ],
@@ -84,8 +84,8 @@ void main() {
 
     test('com APK e hash → atualização com as duas URLs', () {
       final a = atualizadorInterpretarRelease(release(), 459)!;
-      expect(a.urlApk, '${base}renancash-5.4.46+460.apk');
-      expect(a.urlSha256, '${base}renancash-5.4.46+460.apk.sha256');
+      expect(a.urlApk, '${base}moneyanalytics-5.4.46+460.apk');
+      expect(a.urlSha256, '${base}moneyanalytics-5.4.46+460.apk.sha256');
       expect(a.tamanhoApk, 1000);
     });
 
@@ -112,7 +112,7 @@ void main() {
 
   group('download verificado', () {
     const base =
-        'https://github.com/renanrmsantos14/renancash/releases/download/v5.4.46+460/';
+        'https://github.com/GabrielBechtlufft/moneyanalytics/releases/download/v5.4.46+460/';
     final apk = utf8.encode('conteudo-do-apk-' * 50);
     final hashCerto = sha256.convert(apk).toString();
     late Directory pasta;
@@ -141,7 +141,7 @@ void main() {
               stream ?? Stream.value(apk), 200);
         });
 
-    File arquivoBaixado() => File('${pasta.path}/renancash-5.4.46.apk');
+    File arquivoBaixado() => File('${pasta.path}/moneyanalytics-5.4.46.apk');
 
     test('hash certo → arquivo pronto para instalar', () async {
       final f = await atualizadorBaixarVerificado(nova(),

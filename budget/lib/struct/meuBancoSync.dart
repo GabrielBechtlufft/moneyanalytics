@@ -26,9 +26,9 @@ import 'package:drift/drift.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
 const String meuBancoUrlPadrao =
-    "https://renancash.renanrmsantos14.workers.dev";
-// Endereço anterior do Worker (renomeado para renancash): quem pareou com ele passa a usar o novo.
-const String _urlAntiga = "https://meu-banco.renanrmsantos14.workers.dev";
+    "https://moneyanalytics.gabrielbechtlufft.workers.dev";
+// Endereço anterior do Worker (renomeado para moneyanalytics): quem pareou com ele passa a usar o novo.
+const String _urlAntiga = "https://meu-banco.gabrielbechtlufft.workers.dev";
 const String _chaveToken = "meu_banco_token";
 const String _chaveUrl = "meu_banco_url";
 const String _chaveDesde = "meuBancoDesde";
@@ -215,7 +215,7 @@ Future<bool> _puxarUmaVez(MbCliente? clienteParaTeste) async {
 
     final categorias = await database.select(database.categories).get();
     final locais = {for (final c in categorias) c.categoryPk};
-    // Categoria do RenanCash com o mesmo nome e tipo é reutilizada em vez de criar outra "mb:cat:".
+    // Categoria do MoneyAnalytics com o mesmo nome e tipo é reutilizada em vez de criar outra "mb:cat:".
     final porNome = {
       for (final c in categorias) '${c.income}:${c.name.toLowerCase()}': c.categoryPk
     };

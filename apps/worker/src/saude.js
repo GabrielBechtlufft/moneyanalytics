@@ -200,7 +200,7 @@ const assinatura = (r) => r.itens.filter((i) => i.status !== "ok").map((i) => `$
 
 function montarPush(r) {
   const ruins = r.itens.filter((i) => i.status !== "ok");
-  const titulo = ruins.length === 1 ? `RenanCash: ${ruins[0].nome} precisa de atenção` : `RenanCash: ${ruins.length} coisas precisam de atenção`;
+  const titulo = ruins.length === 1 ? `MoneyAnalytics: ${ruins[0].nome} precisa de atenção` : `MoneyAnalytics: ${ruins.length} coisas precisam de atenção`;
   const corpo = ruins.map((i) => `${i.nome}: ${i.resumo}. O que fazer: ${i.acao}`).join("\n");
   return { titulo: titulo.slice(0, 80), corpo: corpo.slice(0, 600) };
 }
@@ -223,7 +223,7 @@ export async function rodarSaude(env, { agora = new Date(), enviarPendentes } = 
     alerta = { chave: `saude:${dia}:${assinatura(resultado)}`, ...montarPush(resultado) };
     push = "problema";
   } else if (anterior && anterior.status !== "ok") {
-    alerta = { chave: `saude:ok:${dia}`, titulo: "RenanCash voltou ao normal", corpo: "Tudo certo de novo: bancos, IA, espelho e cron estão funcionando." };
+    alerta = { chave: `saude:ok:${dia}`, titulo: "MoneyAnalytics voltou ao normal", corpo: "Tudo certo de novo: bancos, IA, espelho e cron estão funcionando." };
     push = "voltou";
   }
   if (alerta) {

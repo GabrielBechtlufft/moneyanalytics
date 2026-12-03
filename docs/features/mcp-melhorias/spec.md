@@ -24,7 +24,7 @@ Prompts e resources MCP, `outputSchema`, suporte à spec 2026-07-28 (sem `initia
 
 ## Dependentes
 - O conector atual do claude.ai (`/mcp`) continua igual: mesmo resource e mesmo escopo.
-- A rotina das 21h precisa do conector novo "RenanCash revisão" (`/mcp/revisao`), e o conector completo sai dela. Isso é ação do Renan depois do deploy, e o `docs/ia-revisao-diaria.md` passa a dizer isso.
+- A rotina das 21h precisa do conector novo "MoneyAnalytics revisão" (`/mcp/revisao`), e o conector completo sai dela. Isso é ação do Renan depois do deploy, e o `docs/ia-revisao-diaria.md` passa a dizer isso.
 - Testes `test/mcp.test.mjs` e `test/revisao-claude.test.mjs`, além do README na seção "Conector MCP".
 
 ## Irreversível

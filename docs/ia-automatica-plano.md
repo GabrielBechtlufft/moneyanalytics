@@ -1,4 +1,4 @@
-# IA automática no RenanCash
+# IA automática no MoneyAnalytics
 
 Objetivo: quase nada manual no app. A IA aplica sozinha o que tem certeza, avisa e deixa desfazer; o que é dúvida vai para a fila.
 
@@ -180,6 +180,6 @@ Sem tabela nova e sem migração: `ia_aplicacoes` ganha só valores novos de `or
 
 - **A rotina pode chamar ferramentas que criam ou apagam.** `criar_transacao`, `apagar_*` e `escrever_linha` continuam no MCP (a conversa usa); o servidor não distingue a rotina da conversa (mesmo token OAuth). A restrição fica no prompt. Mitigação possível depois: token próprio para a rotina com lista de ferramentas reduzida. Não feito.
 - **Medição do Llama.** Trocar a `sombra` pela decisão do Claude tira aquela transação da taxa de acerto do Llama (o acerto só é medido quando o Renan edita). Volume pequeno; aceitável.
-- **Conector na nuvem.** A rotina na nuvem só enxerga o `renancash` se o conector estiver habilitado nela (aba Connectors da rotina). Não verificado se o OAuth do conector customizado funciona dentro da rotina.
+- **Conector na nuvem.** A rotina na nuvem só enxerga o `moneyanalytics` se o conector estiver habilitado nela (aba Connectors da rotina). Não verificado se o OAuth do conector customizado funciona dentro da rotina.
 - **Ordem do aviso.** Uma classificação `pendente` do Claude cuja linha `mb:` só chega depois do resumo é aplicada sem push próprio (já nasce avisada); aparece em "Feito pela IA".
 - **Certeza do Claude.** Não há limiar numérico: depende do prompt e do `motivo` gravado em cada item. `/api/ia/relatorio` só mede o Llama; o acompanhamento é por "Feito pela IA" (rótulo "Revisão do Claude"). Desfazer frequente → `ia_claude = "0"`.

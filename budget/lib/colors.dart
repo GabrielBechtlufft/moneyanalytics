@@ -20,7 +20,7 @@ AppColors getAppColors(
     {required Brightness brightness,
     required ThemeData themeData,
     required Color accentColor}) {
-  return coresRenanCash(temaAtivo(brightness));
+  return coresMoneyAnalytics(temaAtivo(brightness));
 }
 
 // Ensure you specify a shade, otherwise type will be of MaterialColor which can't be compared
