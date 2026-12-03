@@ -744,7 +744,7 @@ No fim de `sincronizar`, depois do `UPDATE sync_log` e antes do `return`:
 crons = ["7 */3 * * *", "0 10 * * *", "0 23 * * SUN"]
 ```
 
-Em `[vars]`, acrescente `VAPID_ASSUNTO = "https://meu-banco.gabrielbechtlufft.workers.dev"` e `VAPID_PUBLICA = ""`. A Tarefa 7 preenche a pública; até lá o `enviarPendentes` sai cedo porque não há `VAPID_PRIVADA`. No local, o `.dev.vars` sobrescreve as duas.
+Em `[vars]`, acrescente `VAPID_ASSUNTO = "https://meu-banco.gabriel-bechtlufft0.workers.dev"` e `VAPID_PUBLICA = ""`. A Tarefa 7 preenche a pública; até lá o `enviarPendentes` sai cedo porque não há `VAPID_PRIVADA`. No local, o `.dev.vars` sobrescreve as duas.
 
 `.dev.vars.example`: acrescente `PUSH_HTTP_LOCAL=1`. Para testar o push local, gere um par com `node scripts/vapid.mjs vapid-local.txt > vapid-local.json`, depois `VAPID_PUBLICA=<conteúdo de vapid-local.txt>` e `VAPID_PRIVADA=<conteúdo de vapid-local.json em uma linha>`. Isso vale **só para teste local**; não é a chave de produção.
 

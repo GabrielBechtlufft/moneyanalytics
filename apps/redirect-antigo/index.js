@@ -1,5 +1,5 @@
 // Endereço antigo (meu-banco.*.workers.dev): o Worker virou "moneyanalytics". Tudo vai para o novo, mesmo caminho.
-const NOVO = "https://moneyanalytics.gabrielbechtlufft.workers.dev";
+const NOVO = "https://moneyanalytics.gabriel-bechtlufft0.workers.dev";
 
 export default {
   fetch(request) {

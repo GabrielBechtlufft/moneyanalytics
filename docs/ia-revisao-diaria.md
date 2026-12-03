@@ -7,7 +7,7 @@ Rotina agendada do Claude Code que usa só o conector MCP **MoneyAnalytics revis
 A rotina usa só o conector "MoneyAnalytics revisão", que no servidor expõe apenas a leitura (sem `consultar_sql`), `aplicar_ia`, `enviar_resumo` e `atualizar_banco`. O conector completo (`/mcp`) não deve ficar na rotina.
 
 1. claude.ai → Configurações → Conectores → Adicionar conector personalizado.
-2. Nome `MoneyAnalytics revisão`, URL `https://moneyanalytics.gabrielbechtlufft.workers.dev/mcp/revisao`. Digite a senha do painel na tela que abrir (ela diz que o conector só lê, aplica a revisão, envia o resumo e atualiza o banco).
+2. Nome `MoneyAnalytics revisão`, URL `https://moneyanalytics.gabriel-bechtlufft0.workers.dev/mcp/revisao`. Digite a senha do painel na tela que abrir (ela diz que o conector só lê, aplica a revisão, envia o resumo e atualiza o banco).
 3. Na rotina, habilite só o `MoneyAnalytics revisão` e tire o `moneyanalytics` (completo).
 
 ## Agendamento

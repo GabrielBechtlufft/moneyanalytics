@@ -26,9 +26,9 @@ import 'package:drift/drift.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
 const String meuBancoUrlPadrao =
-    "https://moneyanalytics.gabrielbechtlufft.workers.dev";
+    "https://moneyanalytics.gabriel-bechtlufft0.workers.dev";
 // Endereço anterior do Worker (renomeado para moneyanalytics): quem pareou com ele passa a usar o novo.
-const String _urlAntiga = "https://meu-banco.gabrielbechtlufft.workers.dev";
+const String _urlAntiga = "https://meu-banco.gabriel-bechtlufft0.workers.dev";
 const String _chaveToken = "meu_banco_token";
 const String _chaveUrl = "meu_banco_url";
 const String _chaveDesde = "meuBancoDesde";
